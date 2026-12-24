@@ -18,7 +18,7 @@ use serde_json::{json, Value as Json};
 
 use effectcraft_color::blend::{blend_pixel, BlendMode};
 use effectcraft_color::{hsl_to_rgb, hsv_to_rgb, luminance, rgb_to_hsl, rgb_to_hsv, Rgba};
-use effectcraft_geom::{Rect, Vec2};
+use effectcraft_geom::{vec2, Rect, Vec2};
 
 pub const UPSTREAM_TAG: &str = "v0.27.0";
 pub const UPSTREAM_COMMIT: &str = "effectcraft-v0.27.0";
@@ -117,7 +117,7 @@ fn render(args: &Json) -> Json {
             let py = (y as f64 + 0.5) / H as f64;
             for lay in &parsed {
                 let center = lay.rect.center();
-                let rel = Vec2::new(px - center.x, py - center.y).rotate_deg(-lay.rot);
+                let rel = vec2(px - center.x, py - center.y).rotate_deg(-lay.rot);
                 let mut coverage = if lay.round {
                     let rx = lay.rect.width() / 2.0;
                     let ry = lay.rect.height() / 2.0;
@@ -125,7 +125,7 @@ fn render(args: &Json) -> Json {
                     if d <= 1.0 {
                         1.0
                     } else if lay.feather > 0.0 {
-                        (1.0 - (d - 1.0) / lay.feather).clamp(0.0, 1.0)
+                        (1.0_f64 - (d - 1.0) / lay.feather).clamp(0.0, 1.0)
                     } else {
                         0.0
                     }
@@ -137,12 +137,12 @@ fn render(args: &Json) -> Json {
                         let dx = (rel.x.abs() - lay.rect.width() / 2.0).max(0.0);
                         let dy = (rel.y.abs() - lay.rect.height() / 2.0).max(0.0);
                         let d = (dx * dx + dy * dy).sqrt();
-                        (1.0 - d / lay.feather).clamp(0.0, 1.0)
+                        (1.0_f64 - d / lay.feather).clamp(0.0, 1.0)
                     } else {
                         0.0
                     }
                 };
-                if lay.rect.inflate(lay.feather).contains(Vec2::new(px, py)) {
+                if lay.rect.inflate(lay.feather).contains(vec2(px, py)) {
                     // hit region accepted by effectcraft_geom::Rect
                 } else {
                     coverage = 0.0;
@@ -218,11 +218,11 @@ fn adjust(args: &Json) -> Json {
     let [cr, cg, cb, ca] = c.to_array();
     let (h, s, l) = rgb_to_hsl(cr, cg, cb);
     let (hv, sv, vv) = rgb_to_hsv(cr, cg, cb);
-    let hue_shift = arg_f(args, "hue", 0.0);
-    let sat_scale = arg_f(args, "saturation", 1.0);
-    let light_scale = arg_f(args, "lightness", 1.0);
+    let hue_shift = arg_f(args, "hue", 0.0) as f32;
+    let sat_scale = arg_f(args, "saturation", 1.0) as f32;
+    let light_scale = arg_f(args, "lightness", 1.0) as f32;
     let (r, g, b) = hsl_to_rgb((h + hue_shift).rem_euclid(360.0), (s * sat_scale).clamp(0.0, 1.0), (l * light_scale).clamp(0.0, 1.0));
-    let out = Rgba::rgba(r, g, b, ca);
+    let out = effectcraft_color::rgba(r, g, b, ca);
     json!({
         "ok": true,
         "input": hex,
