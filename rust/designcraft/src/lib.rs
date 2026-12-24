@@ -129,7 +129,6 @@ fn layout(args: &Json) -> Json {
             "pill" => ch.min(w) / 2.0,
             _ => (ch.min(w) * 0.12).min(10.0),
         };
-        let r = spin * r;
         if shape == "ellipse" {
             // 4 cubic segments through the bounding ellipse
             let (cx, cy) = (r.center().x, r.center().y);
