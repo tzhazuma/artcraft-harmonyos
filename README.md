@@ -1,12 +1,12 @@
 # artcraft-harmonyos
 
-把 **ArtCraft 第一批应用**（GridCraft / CADCraft / SoundCraft）的真实上游 **Rust 核心逻辑**交叉编译到 `aarch64-unknown-linux-ohos`，封装成 OpenHarmony / HarmonyOS 原生 `.hap`（ArkUI 页面 + OHOS NDK NAPI 原生库，arm64-v8a），并由 **GitHub Actions** 完成交叉编译、`hvigorw assembleHap`、离线签名与发布。
+把 **ArtCraft 第一批**（GridCraft / CADCraft / SoundCraft）与 **第二批**（WordCraft / PhotoCraft / VectorCraft / LightCraft）应用的真实上游 **Rust 核心逻辑**交叉编译到 `aarch64-unknown-linux-ohos`，封装成 OpenHarmony / HarmonyOS 原生 `.hap`（ArkUI 页面 + OHOS NDK NAPI 原生库，arm64-v8a），并由 **GitHub Actions** 完成交叉编译、`hvigorw assembleHap`、离线签名与发布。第一批的 ArkUI 页面以文本输入输出为主；第二批重写为**由真实 Rust 核心驱动的交互式 ArkUI 工作台**（Canvas 预览、Sliders、列表/大纲、点击命中测试等，见下文各 App 详情）。
 
 ## 范围说明（请先读）
 
 - **包含什么**：每个应用的上游 Rust 核心 crate 源码（vendored，见下）+ 一个薄 C ABI bridge crate + 手写 ArkUI (ArkTS) 前端页面 + C++ NAPI 绑定（`lib<app>.so` 链接 Rust staticlib）。
 - **不包含什么**：上游的 `egui`/`eframe` 桌面 UI、桌面窗口/文件对话框/打印等外壳**没有移植**。这些 `.hap` 是「ArkUI 前端驱动交叉编译后的上游 Rust 核心」，**不是**桌面应用 UI 的移植。
-- **验证状态**：每个 bridge 在本机跑过 `cargo test`（真实调用上游核心 API）；三个 `.hap` 在本地 WSL 与 GitHub Actions 上均完成构建、签名（`verify-app` 通过）与 ELF/符号静态检查。**尚未在真机 / 模拟器上安装运行，ArkUI 页面未在设备上做视觉验证。**
+- **验证状态**：每个 bridge 在本机跑过 `cargo test`（真实调用上游核心 API）；七个 `.hap` 在本地 WSL 或 GitHub Actions 上均完成构建、签名（`verify-app` 通过）与 ELF/符号静态检查。**尚未在真机 / 模拟器上安装运行，ArkUI 页面未在设备上做视觉验证。**
 
 ## 已发布 Release（每个 app 独立 tag，避免并发覆盖 SHA256SUMS）
 
@@ -15,6 +15,12 @@
 | GridCraft | `storytold/gridcraft` `v0.20.0` | `fc9fd456b70041e7beced6d295085b83349c3ea3` | `gridcraft-core`、`gridcraft-formula`、`gridcraft-functions`、`gridcraft-numfmt`、`gridcraft-model`、`gridcraft-math`（+ crates.io `ratex-* =0.1.14`）、`gridcraft-calc` | `gridcraft-v0.20.0-ohos` | `gridcraft-0.20.0-openharmony-arm64.hap` |
 | CADCraft | `storytold/cadcraft` `v0.22.1` | `298515c692d8e90ad93683275c3fbb76b3a4a687` | `cadcraft-geom` | `cadcraft-v0.22.1-ohos` | `cadcraft-0.22.1-openharmony-arm64.hap` |
 | SoundCraft | `storytold/soundcraft` `v0.21.0` | `8e700934fd37f74377b21d8625329ac517012e54` | `soundcraft-dsp` | `soundcraft-v0.21.0-ohos` | `soundcraft-0.21.0-openharmony-arm64.hap` |
+| WordCraft | `storytold/wordcraft` `v0.22.0` | `e059dd7ec2d5477a367195d7789ad085a39a8368` | `wordcraft-doc`、`wordcraft-geom`（feature `image` 关闭）、craft-libs `craft-codepage`、`craft-zip` | `wordcraft-v0.22.0-ohos` | `wordcraft-0.22.0-openharmony-arm64.hap` |
+| PhotoCraft | `storytold/photocraft` `v0.24.6` | `3d66f4ef4448acd3ff969884df052d4b8cacf2f7` | `photocraft-compose`、`photocraft-doc`、`photocraft-color`、`photocraft-raster`、`photocraft-vector`、`photocraft-geom` + craft-libs `craft-cms`、`craft-tracked`、`craft-ui-macros` | `photocraft-v0.24.6-ohos` | `photocraft-0.24.6-openharmony-arm64.hap` |
+| VectorCraft | `storytold/vectorcraft` `v0.27.0` | `afcec8a0331eda50a9f2fd5063b6bf8b846bb099` | VectorCraft 路径内核（craft-libs@`98f178f2`）：`craft-geom`、`craft-pathops` | `vectorcraft-v0.27.0-ohos` | `vectorcraft-0.27.0-openharmony-arm64.hap` |
+| LightCraft | `storytold/lightcraft` `v0.23.0` | `4ddea79fae78d10b3d2b86ac108a26fa9ed01581` | `lightcraft-film`（仅依赖 `libm`） | `lightcraft-v0.23.0-ohos` | `lightcraft-0.23.0-openharmony-arm64.hap` |
+
+> 第二批的 `craft-*` crate 来自 `storytold/craft-libs` 各应用 workspace 锁定的 git rev（WordCraft `c09cc994`、PhotoCraft `56454726`、VectorCraft `98f178f2`）；上游 `vendor_crates.py` 通过 `--extra-workspace URL@REV=CHECKOUT` 支持这类 git 依赖，复制到 `rust/<app>/vendor/craft-*` 并把依赖改写为相对 `path`。VectorCraft 的 `vectorcraft-doc` 会拉入 `craft-color-ui`/`craft-i18n`（egui/字体目录等桌面依赖），因此本移植编译 VectorCraft 工具直接调用的路径内核 crate（`craft-geom` + `craft-pathops`），并在 App 中如实标注。
 
 每个 Release 附带 `SHA256SUMS.txt`（只含该 Release 的 `.hap`；由于 tag 按 app 隔离，多个 workflow 并发运行不会互相覆盖）。安装包与 SHA256 也可在该仓库 **Releases** 页面获取。
 
@@ -34,7 +40,7 @@ signing/                       公开 OpenHarmony 测试/debug 签名材料
 
 ### Vendoring 方式
 
-上游 workspace 使用 `version.workspace = true`、`[lints] workspace = true`、intra-workspace `path` 依赖以及大量 `craft-libs` git 依赖（含 egui/桌面/自动化等）。本仓库**只挑选依赖为纯 crates.io 的核心 crate**，用 `scripts/vendor_crates.py --upstream <checkout> --crates ... --out rust/<app>/vendor` 复制：
+上游 workspace 使用 `version.workspace = true`、`[lints] workspace = true`、intra-workspace `path` 依赖以及大量 `craft-libs` git 依赖（含 egui/桌面/自动化等）。第一批只挑选依赖为纯 crates.io 的核心 crate；第二批扩展 `scripts/vendor_crates.py` 支持 `--extra-workspace URL@REV=CHECKOUT`：把来自 `storytold/craft-libs` 锁定 rev 的 git 依赖 crate 也递归 vendored 到 `rust/<app>/vendor/craft-*`（可选 git 依赖因其 feature 未启用则丢弃，同时清理对应 `dep:` feature 项）。用法 `scripts/vendor_crates.py --upstream <checkout> --crates ... --out rust/<app>/vendor [--extra-workspace ...]`，它复制：
 
 - `[package]` 的 `*.workspace = true` 替换为上游根 `[workspace.package]` 的具体值；
 - workspace 继承的依赖：内部 `path` 依赖改写为相对路径 `../<crate>`；crates.io 依赖写入上游 `[workspace.dependencies]` 的 version/features（如 `ratex-* = "=0.1.14"`、`serde`、`rustfft`）；遇到 git 依赖直接报错拒绝；
@@ -101,9 +107,85 @@ signing/                       公开 OpenHarmony 测试/debug 签名材料
 
 - ArkUI 页面：信号发生器（6 种波形切换、频率/电平/帧数）+ “Generate + analyze” 显示 LUFS/FFT 等真实统计；Normalize；10 种 biquad 滤波器的响应/系数/处理结果；插件运行器（id + `param=value` 列表）与插件列表；Pitch shift。
 
+## 第二批应用（Batch 2）详情
+
+第二批四个 App 的 ArkUI 页面都是**交互式**的：每帧/每次交互都经 NAPI → C ABI 调用交叉编译后的上游 Rust 核心，返回真实结果（预览像素、几何、统计、文档大纲等），**没有任何硬编码的假结果**。
+
+### WordCraft（`wordcraft-0.22.0-openharmony-arm64.hap`，bundle `org.tzhazuma.artcraft.wordcraft`）
+
+- 编译的上游 crate：`wordcraft-doc` v0.22.0（文档模型：stories/blocks/paragraphs/runs/tables/styles/numbering/fields/notes/comments/revisions + 编辑原语，约 2.9 万行）、`wordcraft-geom` v0.22.0（其可选 `image` feature 未启用，因此不拉取图片编解码依赖）、craft-libs@`c09cc994` 的 `craft-codepage`、`craft-zip`（zip 9 / flate2 纯 Rust）。
+- 真实使用的上游 API：`Document::{new, from_text, plain_text, word_count, paragraph_count, normalize_runs, ensure_nonempty}`、`Document::{insert_block, remove_block, format_range, format_paragraphs}`、`Paragraph::{with_text, plain_text, len}` + `Run`/`CharProps`/`ParaProps`/`Align`/`Underline`、`StyleSheet::{builtin, get}`（样式 id 校验）、`Block`/`Table`/`Row`/`Cell`、`count_words` / `count_chars` / `count_chars_no_spaces`、`Path`/`Pos`/`StoryRef`；整份 `Document` 通过 serde JSON 序列化在 ArkUI 与 Rust 之间往返。
+- 导出的 C ABI（以 `wc_free_string` 释放）：
+
+| 函数 | 说明 |
+|---|---|
+| `wc_version()` | bridge / 上游 tag、commit、crate 列表、样式与对齐枚举 |
+| `wc_new_doc()` | 构造示例文档（Title/Subtitle/Quote/Heading1/Heading2、正文段落、3×2 表格），返回 `{doc, outline}` |
+| `wc_outline(doc_json)` | 解析并归一化文档，返回每个 block 的大纲条目（style / 样式名 / align / runs / bold / italic / underline / heading / level / words / chars / 表格行列）+ 统计（`word_count`、`count_chars`、`count_chars_no_spaces`、段落数、样式直方图、样式库 gallery） |
+| `wc_set_style(doc_json, index, style_id)` | 用 `StyleSheet::get` 校验样式 id 后设置段落样式（`ParaProps::style`） |
+| `wc_format(doc_json, index, bold, italic, underline)` | 通过 `Document::format_range` 对整段应用字符格式（-1 不改 / 0 关 / 1 开），上游会重拆 run；随后 `normalize_runs` |
+| `wc_align(doc_json, index, align)` | 通过 `Document::format_paragraphs` 设置 left/center/right/justify/distribute |
+| `wc_insert(doc_json, at, kind, text)` | `Document::insert_block`：para / heading1-3 / title / subtitle / quote / intensequote / table（`a|b;c|d`） |
+| `wc_delete(doc_json, index)` | `Document::remove_block`（模型保证 story 至少保留一个段落） |
+| `wc_search(doc_json, query)` | 大小写不敏感检索正文段落，返回 block、UTF-8 字节偏移 `start`/`end`、命中文本与词序号（供高亮） |
+| `wc_save(doc_json, path)` / `wc_load(path)` | 通过 `std::fs` 把归一化后的 Document JSON 写入/读出 ArkUI 传入的 `filesDir` 路径 |
+
+- ArkUI 页面（`apps/wordcraft/entry/src/main/ets/pages/Index.ets`）：标题+统计条；文档大纲列表（每个 block 一张卡片：样式名、H1/H2 徽标、词数/字符数、加粗/斜体/下划线/对齐真实渲染）；点选卡片 → 样式按钮（来自文档样式库）→ `wc_set_style`；Bold/Italic/Underline 切换 → `wc_format`；Left/Center/Right/Justify → `wc_align`；插入区（kind chips + 文本框）→ `wc_insert`；Delete → `wc_delete`；搜索框 → `wc_search`，命中片段列表可点击定位，命中的 block 卡片以橙色边框/底色高亮并显示命中计数；Save/Load → `filesDir/wordcraft-document.json`。
+- 限制：只操作 body story 的顶层 blocks（不涉及 header/footer/文本框嵌套编辑、审阅修订接受/拒绝、DOCX 读写——`wordcraft-docx` 未编译）；页面不是上游 WordCraft egui 界面的移植；**未在真机验证**。
+
+### PhotoCraft（`photocraft-0.24.6-openharmony-arm64.hap`，bundle `org.tzhazuma.artcraft.photocraft`）
+
+- 编译的上游 crate：`photocraft-compose`（CPU 参考合成器与调整层求值）、`photocraft-doc`（`Adjustment` 等文档模型）、`photocraft-color`、`photocraft-raster`、`photocraft-vector`、`photocraft-geom`，以及 craft-libs@`56454726` 的 `craft-cms`（纯 Rust ICC 色彩管理）、`craft-tracked`、`craft-ui-macros`（`PlainData` derive）。上游 crate 内嵌的 `vibrance_modern.bin` / `temperature_tint.bin` 实测查找表随源码一起 vendored。
+- 真实使用的上游 API：`photocraft_compose::adjust::apply_in(&Adjustment, &mut Buffer, Transfer::Srgb, None, ColorMode::Rgb)`、`photocraft_compose::adjust::adjust_color(&Adjustment, [f32; 4])`、`photocraft_compose::Buffer::{transparent, px}`、`photocraft_doc::adjust::{Adjustment, LevelsChannel, CurvePoint, HueRange, ToneSpace}`、`Adjustment::label()`。支持的 `Adjustment` 变体：`BrightnessContrast`（legacy/现代两种 maths）、`Exposure`、`Levels`、`Curves`、`Vibrance`（含 `use_legacy=false` 的 modern 实测表 + Temperature/Tint）、`HueSaturation`、`ColorBalance`、`BlackWhite`、`PhotoFilter`、`ChannelMixer`、`GradientMap`、`Invert`、`Posterize`、`Threshold`。
+- 导出的 C ABI（以 `pc_free_string` 释放）：
+
+| 函数 | 说明 |
+|---|---|
+| `pc_version()` | bridge / 上游 tag、commit、crate 列表、实际调用点 |
+| `pc_catalog()` | 调整算子目录（每个 op 的参数名/范围/步长/默认值/可选 preset） |
+| `pc_render(stack_json)` | 在程序生成的测试照片（64×40 sRGB：天空渐变+太阳、肤色/红黄绿青蓝色块、灰阶）上，按顺序经 `apply_in` 应用最多 24 个 `Adjustment`；返回 `before`/`after` 预览网格（32×20 十六进制色块）、前后统计（通道均值、亮度均值/标准差、黑白裁剪比例、饱和度、16 bin 直方图）、7 个颜色探针经整条栈的 `adjust_color` 结果；错误输入返回 `{ok:false,error}` |
+
+- ArkUI 页面（`apps/photocraft/entry/src/main/ets/pages/Index.ets`）：**Canvas 实时预览**（每个格子由 Rust 返回的像素色值 `fillRect` 绘制）+ Before(scan)/After(engine) 切换；**亮度直方图 Canvas**（来自 Rust 统计）；**调整栈编辑器**：点 `+ 算子` chips 追加算子，每个算子卡片带 Slider（如 Exposure 的 exposure/offset/gamma、Levels 的 5 个参数、Vibrance 的 4 个滑杆、Curves 的 3 点曲线等）、preset 循环按钮（Photo Filter 5 种 / B&W 7 种 / Gradient Map 4 种）、布尔开关（legacy / use_legacy / pencil / colorize / tint / reverse 等），任何改动立即重新调用 `pc_render` 并重绘；统计条显示前后均值/对比度/裁剪/饱和度与整条 pipeline 标签；**颜色探针**色块显示 7 个颜色从 before 到 after 的真实变化。默认栈：Exposure → Brightness/Contrast → Vibrance → Photo Filter。
+- 限制：没有图片文件 I/O（BMP/PSD/RAW 等编解码与 `photocraft-io` 未编译）；预览是程序生成的测试照片，非用户相册图片；GPU 后端、图层/文档合成、egui UI 未包含；**未在真机验证**。
+
+### VectorCraft（`vectorcraft-0.27.0-openharmony-arm64.hap`，bundle `org.tzhazuma.artcraft.vectorcraft`）
+
+- 编译的上游 crate：VectorCraft v0.27.0 的 workspace 锁定的 craft-libs@`98f178f2` 中的路径内核 `craft-geom`（基于 anchor 的可编辑路径模型 `PathData`/`SubPath`/`Anchor`、形状生成器、命中测试、live corners、识别、kurbo 0.13 集成）与 `craft-pathops`（曲线保持的布尔运算、offset、outline stroke、simplify、shape builder/live paint 等）。`vectorcraft-doc` 依赖桌面色彩/主题/国际化 crate（`craft-color-ui`、`craft-theme`、`craft-i18n` 等含嵌入目录与 egui 相关项），不适合在 `.hap` 中编译，因此**没有编译 `vectorcraft-*` 自身 crate**；App 与 Release notes 均如实标注为 VectorCraft 路径内核。
+- 真实使用的上游 API：`craft_geom::{shapes::{rectangle, rounded_rectangle, ellipse, polygon, star, spiral, line}, PathData::{transform, to_bezpath, bounds, nearest, is_closed, is_empty, length, subpaths}, Affine::translate/rotate/scale_non_uniform, flatten, PathEl, Rect, Point}`、`craft_geom::hit::{fill_contains, distance_to_outline}`、`craft_pathops::{boolean, BoolOp, FillRule, offset_path, outline_stroke, simplify, Cap, Join, try_area}`、`kurbo::BezPath::to_svg`。
+- 导出的 C ABI（以 `vc_free_string` 释放）：
+
+| 函数 | 说明 |
+|---|---|
+| `vc_version()` | bridge / 上游 tag、commit、craft-libs rev、crate 列表与说明 |
+| `vc_catalog()` | 形状种类、变换、布尔 op、join/cap 列表 |
+| `vc_build(spec_json)` | 由 spec（kind + 生成器参数 + tx/ty/rot/sx/sy）生成 `PathData` 并 `transform( Affine )`，返回 `svg`（`BezPath::to_svg`）、扁平化折线 `subpaths`（`craft_geom::flatten`）、`bounds`、`area`（`try_area`）、`length`、anchors、subpath 数、是否闭合 |
+| `vc_boolean(a_json, b_json, op)` | `craft_pathops::boolean`（union/intersect/difference/xor，NonZero 填充规则）；开放路径（line/spiral）返回错误 |
+| `vc_offset(spec_json, delta, join)` | `craft_pathops::offset_path`（round/miter/bevel join） |
+| `vc_outline(spec_json, width, cap, join)` | `craft_pathops::outline_stroke` |
+| `vc_simplify(spec_json, tolerance)` | `craft_pathops::simplify` |
+| `vc_hit(spec_json, x, y)` | `PathData::nearest`（最近段、参数 t、最近点、距离）+ `fill_contains`（inside/outside，开放路径为 null）+ `distance_to_outline` |
+
+- ArkUI 页面（`apps/vectorcraft/entry/src/main/ets/pages/Index.ets`）：**交互式 Canvas 矢量编辑器** — 深色网格画布，用 Rust 返回的扁平化折线路径绘制（填充+描边；布尔模式同时用虚线画出 A/B 输入轮廓）；**形状列表** chips（Rectangle/Rounded/Ellipse/Polygon/Star/Spiral/Line，7 种）；**属性编辑器 Sliders**：形状生成参数（x/y/w/h/radius/sides/points/r1/r2/decay/segments/rotation 等按形状切换）+ 变换 Sliders（tx/ty/rot/sx/sy → `PathData::transform`）；**布尔模式**：A 与椭圆 B（bx/by 滑杆）按 union/intersect/difference/xor 循环；**效果模式**：offset（delta+join） / outline（width+cap+join） / simplify（tolerance）；**点击画布命中测试**：`onTouch` 取坐标调用 `vc_hit`，显示 nearest 段/t/距离、inside/outside、到轮廓距离，并画黄色命中点；信息行显示 anchors/subpaths/area/length/bounds/flattened 点数；底部显示 Rust 返回的 SVG path `d` 字符串。
+- 限制：单形状 + 单布尔伙伴的编辑模型（不是完整文档/多图层/多 artboard 编辑器）；`vectorcraft-doc`/`vectorcraft-engine`/`vectorcraft-svg` 等未编译；SVG 导出仅路径 `d` 字符串（无文件写入/完整 SVG 文档）；**未在真机验证**。
+
+### LightCraft（`lightcraft-0.23.0-openharmony-arm64.hap`，bundle `org.tzhazuma.artcraft.lightcraft`）
+
+- 编译的上游 crate：`lightcraft-film` v0.23.0（胶片负片转正片核心：胶片基色与密度空间色阶、扫描测量、12 种胶片预设、5 种色彩模型 Look、13 种 Tone 曲线、白平衡、高光/阴影调色），唯一依赖为纯 Rust `libm`。
+- 真实使用的上游 API：`lightcraft_film::measure::measure(&[[f32;3]], w, h, &MeasureOptions)` → `Measurement::{analysis}`（`Analysis::from_scan_values`）+ `Analysis::from_base` / `from_scan_values`、`Preset::{parse, default_preset, params, base_linear, scan_gamma}` / `PRESETS`、`Sliders`、`Params`、`Look::{parse, ALL}`、`Tone::{parse, ALL}`、`WbPreset::{parse, ALL}`、`Converter::new(&Analysis, &Params, Encoding::Srgb, None)` 与 `Converter::convert([f32;3])`、`color::{srgb_encode, Encoding}`、`film::transmittance_at`（用于合成测试负片）、`NEGATIVE_GAMMA`/`RANGE_STOPS`/`DISPLAY_STOPS`。
+- 导出的 C ABI（以 `lc_free_string` 释放）：
+
+| 函数 | 说明 |
+|---|---|
+| `lc_version()` | bridge / 上游 tag、commit、crate 列表与常量（NEGATIVE_GAMMA 0.6、RANGE_STOPS 6、DISPLAY_STOPS 3） |
+| `lc_catalog()` | 12 个 `PRESETS` 配方（name/tone/look/presat/contrast/temp/tint/saturation/monochrome/gamma/base）、13 个 tone profile、5 个 look、4 个白平衡 preset、滑杆范围（与 Convert Negative 面板一致：exposure stops、±50 双极、0..100 量） |
+| `lc_render(args_json)` | 合成 72×48 彩色负片（10% 未曝光胶片基色边框 + 6 档曝光渐变 + 3 排彩色色块 + 灰阶，按 `Standard` 预设的 base 与 `scan_gamma` 经 `film::transmittance_at` 生成 sRGB 编码扫描值），用 `measure` 测出 base/black/white/balance（`neutral` 可选）或 `source:"base"` 用 `Analysis::from_base`，按 `preset + Sliders + tone/look/wb/monochrome/fade/glow/whites/blacks/range/presat/balance` 构建 `Params`（预设自身的 `contrast/temp/tint/saturation` 偏移保留），逐像素 `Converter::convert`；返回 `before`/`after` 预览（36×24 十六进制）、直方图、统计（after 均值/亮度均值/标准差/黑白裁剪比例/tone 直方图）与**相对真实场景的误差** `error_vs_scene_255` 及偏差 `bias_255`、测量结果与最终参数摘要 |
+
+- ArkUI 页面（`apps/lightcraft/entry/src/main/ets/pages/Index.ets`）：**Canvas 实时预览**（Negative scan ↔ Positive 切换）+ **亮度直方图 Canvas**；**12 个胶片预设** chips（Standard、Portra 160/400、Ektar 100、Gold 200、ColorPlus 200、UltraMax 400、Superia 400、C200、Pro 400H、CineStill 800、Monochrome）；覆盖项循环按钮：tone profile、look、white-balance preset、monochrome（preset/强制开/强制关）、analysis source（measured/base only）、neutral balance 开关；**12 个 Sliders**：exposure、brightness、contrast、temp、tint、saturation、fade、glow、whites、blacks、range stops、presat（拖动即重新调用 `lc_render` 并重绘）；信息区显示 after 统计、相对场景误差、参数摘要、测量到的 base/white/balance 与预设配方。
+- 限制：只编译了 `lightcraft-film`（RAW/HEIC/TIFF 解码、`lightcraft-develop`/`pipeline`/字体/egui GUI 等未编译）；输入是程序生成的合成负片而非用户 RAW/扫描文件；“error vs scene” 是相对合成场景的度量，不代表真实胶片扫描精度；**未在真机验证**。
+
 ## 构建流程与 CI
 
-`.github/workflows/build-hap.yml`（`workflow_dispatch`，输入 `app_filter` = `all` 或逗号分隔的 `gridcraft,cadcraft,soundcraft`，`publish` 默认 true；`permissions: contents: write`）：
+`.github/workflows/build-hap.yml`（`workflow_dispatch`，输入 `app_filter` = `all`（默认构建全部 7 个 app：`gridcraft cadcraft soundcraft wordcraft photocraft vectorcraft lightcraft`）或逗号分隔的子集，`publish` 默认 true；`permissions: contents: write`）。每个 app 独立 tag `<app>-v<version>-ohos` 与各自 `SHA256SUMS.txt`；Release notes 包含上游 tag/commit、crate 列表与该 App 的 ArkUI 交互说明：
 
 1. `actions/setup-node@v4` (22)、`actions/setup-java@v4` (temurin 21)、`dtolnay/rust-toolchain@stable` + `targets: aarch64-unknown-linux-ohos`。
 2. `actions/cache` 恢复/保存 `.ohos-toolchain`（key `ohos-sdk-5.0.0.71-clt-5.0.11.100-v1`）；未命中时 `scripts/setup_ohos_toolchain.py` 下载并 sha256 校验 OpenHarmony 5.0.0 Release（API 12）SDK 的 5 个 Linux 组件（`native`、`ets`、`js`、`toolchains`、`previewer`——缺 `previewer` 会触发远端 license 错误）与 `command-line-tools`（hvigor 5.0.11.100）。
@@ -139,4 +221,8 @@ signing/                       公开 OpenHarmony 测试/debug 签名材料
   - 三个 `.hap` 均 `assembleHap` 成功，经 `ohos_sign.py` 签名并 `verify-app success`；
   - 解包后 `libgridcraft.so` / `libcadcraft.so` / `libsoundcraft.so` 均为 `ELF64 AArch64`，`llvm-nm -D` 可见全部 `gc_*` / `cad_*` / `snd_*` 导出符号。
 - GitHub Actions：见本仓库 Actions 运行记录（`Build ArtCraft OpenHarmony .hap`）。
-- 未做：真机/模拟器安装与运行、ArkUI 页面渲染截图、aarch64 运行时端到端执行（桥接逻辑由 host 单测覆盖）。
+- 第二批（2026-12-24）：
+  - `cargo test`（host x86_64 Linux）：`rust/wordcraft` 5 passed（示例文档词数/大纲、插入+样式+删除往返、format/align 编辑原语、搜索全部命中、表格插入与错误输入）；`rust/photocraft` 4 passed（恒等/反相、9 算子栈含 Curves/GradientMap/Posterize 直方图与探针、modern Vibrance + Channel Mixer 单色、错误输入拒绝）；`rust/vectorcraft` 4 passed（7 种形状与变换/SVG/区域、布尔 union/difference 面积关系与开放路径拒绝、offset/outline/simplify、hit 测试 inside/outside/nearest/distance）；`rust/lightcraft` 3 passed（Standard 转换恢复场景、exposure/brightness/contrast 滑杆效果、单色预设与 tone/look/fade/glow 覆盖、未知预设报错）。
+  - 本地 WSL 用 OpenHarmony SDK (`toolchain-ci/ohos-sdk` API 12) + CLT 5.0.11.100 `hvigorw assembleHap` 构建 4 个新 app 成功（ArkTS 编译通过）；`cargo build --release --target aarch64-unknown-linux-ohos` 产出各 staticlib；`ohos_sign.py` + Java 21 + `hap-sign-tool.jar` 离线签名并 `verify-app success`（wordcraft 本地实测，其余由 CI 发布后下载复核，见下）；解包复核 `ELF64 AArch64` 且 `NEEDED` 仅 `libace_napi.z.so` / `libhilog_ndk.z.so` / `libc++_shared.so` / `libc.so`，`llvm-nm -D` 可见 `wc_*` / `pc_*` / `vc_*` / `lc_*` 全部导出符号。
+  - GitHub Actions：`workflow_dispatch` + `app_filter=wordcraft,photocraft,vectorcraft,lightcraft` 构建、签名、校验并发布 4 个独立 Release（tag `<app>-v<version>-ohos`）。
+  - 未做：真机/模拟器安装与运行、ArkUI 页面渲染截图、aarch64 运行时端到端执行（桥接逻辑由 host 单测覆盖；ArkTS 仅通过编译器检查，未做视觉验证）。
