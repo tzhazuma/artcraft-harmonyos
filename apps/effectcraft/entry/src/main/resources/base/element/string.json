@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "EffectCraft Core Effect blend chain workbench module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "EffectCraft Core Effect blend chain workbench"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "EffectCraft Core"
+    }
+  ]
+}

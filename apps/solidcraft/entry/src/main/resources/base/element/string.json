@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "SolidCraft Core Parametric solid workbench module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "SolidCraft Core Parametric solid workbench"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "SolidCraft Core"
+    }
+  ]
+}

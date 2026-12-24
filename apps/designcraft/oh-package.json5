@@ -1,0 +1,10 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "designcraft-ohos",
+  "version": "0.23.0",
+  "description": "DesignCraft Core on OpenHarmony (ArkUI + upstream designcraft Rust core)",
+  "main": "",
+  "author": "tzhazuma",
+  "license": "Apache-2.0",
+  "dependencies": {}
+}

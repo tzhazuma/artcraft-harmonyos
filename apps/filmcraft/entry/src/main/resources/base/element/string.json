@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "FilmCraft Core Timeline + colour grade workbench module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "FilmCraft Core Timeline + colour grade workbench"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "FilmCraft Core"
+    }
+  ]
+}

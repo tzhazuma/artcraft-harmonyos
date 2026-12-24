@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       app_filter:
-        description: "Apps to build: all, or comma separated (gridcraft,cadcraft,soundcraft,wordcraft,photocraft,vectorcraft,lightcraft)"
+        description: "Apps to build: all (batch 1+2), all3a (batch 3a), or comma separated (gridcraft,cadcraft,soundcraft,wordcraft,photocraft,vectorcraft,lightcraft,solidcraft,filmcraft,effectcraft,designcraft)"
         default: "all"
         type: string
       publish:
@@ -98,6 +98,10 @@ jobs:
             [photocraft]=org.tzhazuma.artcraft.photocraft
             [vectorcraft]=org.tzhazuma.artcraft.vectorcraft
             [lightcraft]=org.tzhazuma.artcraft.lightcraft
+            [solidcraft]=org.tzhazuma.artcraft.solidcraft
+            [filmcraft]=org.tzhazuma.artcraft.filmcraft
+            [effectcraft]=org.tzhazuma.artcraft.effectcraft
+            [designcraft]=org.tzhazuma.artcraft.designcraft
           )
           declare -A VERSION=(
             [gridcraft]=0.20.0
@@ -107,6 +111,10 @@ jobs:
             [photocraft]=0.24.6
             [vectorcraft]=0.27.0
             [lightcraft]=0.23.0
+            [solidcraft]=0.71.0
+            [filmcraft]=0.21.1
+            [effectcraft]=0.27.0
+            [designcraft]=0.23.0
           )
           declare -A VCODE=(
             [gridcraft]=2000
@@ -116,6 +124,10 @@ jobs:
             [photocraft]=2406
             [vectorcraft]=2700
             [lightcraft]=2300
+            [solidcraft]=7100
+            [filmcraft]=2101
+            [effectcraft]=2700
+            [designcraft]=2300
           )
           declare -A UPSTREAM_TAG=(
             [gridcraft]=v0.20.0
@@ -125,6 +137,10 @@ jobs:
             [photocraft]=v0.24.6
             [vectorcraft]=v0.27.0
             [lightcraft]=v0.23.0
+            [solidcraft]=v0.71.0
+            [filmcraft]=v0.21.1
+            [effectcraft]=v0.27.0
+            [designcraft]=v0.23.0
           )
           declare -A UPSTREAM_COMMIT=(
             [gridcraft]=fc9fd456b70041e7beced6d295085b83349c3ea3
@@ -135,6 +151,12 @@ jobs:
             [vectorcraft]=afcec8a0331eda50a9f2fd5063b6bf8b846bb099
             [lightcraft]=4ddea79fae78d10b3d2b86ac108a26fa9ed01581
           )
+          declare -A UPSTREAM_REPO=(
+            [solidcraft]=tangency-labs/solidcraft
+            [filmcraft]=storytold/filmcraft
+            [effectcraft]=storytold/effectcraft
+            [designcraft]=storytold/designcraft
+          )
           declare -A TITLE=(
             [gridcraft]="GridCraft Core 0.20.0"
             [cadcraft]="CADCraft Core 0.22.1"
@@ -143,6 +165,10 @@ jobs:
             [photocraft]="PhotoCraft Core 0.24.6"
             [vectorcraft]="VectorCraft Core 0.27.0"
             [lightcraft]="LightCraft Core 0.23.0"
+            [solidcraft]="SolidCraft Core 0.71.0"
+            [filmcraft]="FilmCraft Core 0.21.1"
+            [effectcraft]="EffectCraft Core 0.27.0"
+            [designcraft]="DesignCraft Core 0.23.0"
           )
           declare -A CRATES=(
             [gridcraft]="gridcraft-core, gridcraft-formula, gridcraft-functions, gridcraft-numfmt, gridcraft-model, gridcraft-math, gridcraft-calc"
@@ -152,6 +178,10 @@ jobs:
             [photocraft]="photocraft-compose, photocraft-doc, photocraft-color, photocraft-raster, photocraft-vector, photocraft-geom, craft-cms, craft-tracked, craft-ui-macros (craft-libs@56454726)"
             [vectorcraft]="craft-geom, craft-pathops (VectorCraft path kernel, craft-libs@98f178f2)"
             [lightcraft]="lightcraft-film"
+            [solidcraft]="solidcraft-color, solidcraft-display-units"
+            [filmcraft]="filmcraft-color, filmcraft-geom"
+            [effectcraft]="effectcraft-color, effectcraft-geom (craft-libs@a754ce61)"
+            [designcraft]="designcraft-color, designcraft-geom (craft-libs@4b2db883)"
           )
           declare -A SYM_PREFIX=(
             [gridcraft]=gc_
@@ -161,6 +191,10 @@ jobs:
             [photocraft]=pc_
             [vectorcraft]=vc_
             [lightcraft]=lc_
+            [solidcraft]=sc_
+            [filmcraft]=fc_
+            [effectcraft]=ec_
+            [designcraft]=dc_
           )
           declare -A EXTRA=(
             [wordcraft]="ArkUI interaction: block outline list with selection, tap-to-apply paragraph styles (validated against the document StyleSheet), bold/italic/underline through Document::format_range (run re-splitting), alignment via format_paragraphs, insert/delete blocks including tables via insert_block/remove_block, live word/character counts (Document::word_count, count_chars), search with match offsets and highlighted blocks, JSON save/load in the ability filesDir."
@@ -171,6 +205,8 @@ jobs:
 
           if [ "$APP_FILTER" = "all" ] || [ -z "$APP_FILTER" ]; then
             APPS="gridcraft cadcraft soundcraft wordcraft photocraft vectorcraft lightcraft"
+          elif [ "$APP_FILTER" = "all3a" ]; then
+            APPS="solidcraft filmcraft effectcraft designcraft"
           else
             APPS="$(echo "$APP_FILTER" | tr ',' ' ')"
           fi
@@ -186,6 +222,21 @@ jobs:
             bundle="${BUNDLE[$app]}"
             hap_name="${app}-${ver}-openharmony-arm64.hap"
             echo "==================== $app $ver ($bundle) ===================="
+
+            if [ -z "${UPSTREAM_REPO[$app]:-}" ]; then
+              rc="${UPSTREAM_COMMIT[$app]}"
+            else
+              rc="$(gh api "repos/${UPSTREAM_REPO[$app]}/commits/${UPSTREAM_TAG[$app]}" --jq .sha 2>/dev/null || echo "${UPSTREAM_TAG[$app]}")"
+              UPSTREAM_COMMIT[$app]="$rc"
+            fi
+
+            if [ -f "scripts/ci_vendor.py" ] && [ -n "${UPSTREAM_REPO[$app]:-}" ]; then
+              echo "::group::[$app] CI-time vendoring (upstream ${UPSTREAM_TAG[$app]} tarball -> rust/$app/vendor)"
+              rm -rf "rust/$app/vendor"
+              python3 scripts/ci_vendor.py --app "$app" --out "rust/$app/vendor" --work "$RUNNER_TEMP/ac3a-upstream"
+              ls "rust/$app/vendor" | head -30
+              echo "::endgroup::"
+            fi
 
             echo "::group::[$app] Cross-compile Rust bridge (aarch64-unknown-linux-ohos)"
             (cd "rust/$app" && cargo build --release --target aarch64-unknown-linux-ohos)

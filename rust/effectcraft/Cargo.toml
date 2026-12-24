@@ -1,0 +1,18 @@
+[package]
+name = "effectcraft-ohos-bridge"
+version = "0.27.0"
+edition = "2021"
+publish = false
+description = "C ABI bridge exposing upstream EffectCraft colour blend + geometry crates to the OpenHarmony NAPI shell"
+
+[lib]
+name = "effectcraft_ohos_bridge"
+crate-type = ["staticlib", "rlib"]
+
+[workspace]
+
+[dependencies]
+effectcraft-color = { path = "vendor/color" }
+effectcraft-geom = { path = "vendor/geom" }
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }

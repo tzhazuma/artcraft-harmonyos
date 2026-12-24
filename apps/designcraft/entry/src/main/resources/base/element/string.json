@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "DesignCraft Core Artboard layout workbench module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "DesignCraft Core Artboard layout workbench"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "DesignCraft Core"
+    }
+  ]
+}

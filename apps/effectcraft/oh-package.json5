@@ -1,0 +1,10 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "effectcraft-ohos",
+  "version": "0.27.0",
+  "description": "EffectCraft Core on OpenHarmony (ArkUI + upstream effectcraft Rust core)",
+  "main": "",
+  "author": "tzhazuma",
+  "license": "Apache-2.0",
+  "dependencies": {}
+}
