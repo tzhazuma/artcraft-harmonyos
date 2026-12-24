@@ -1,0 +1,16 @@
+[package]
+name = "craft-pathops"
+description = "Path operations on craft-geom's PathData: curve-preserving booleans over linesweeper, Shape Builder regions, Live Paint planar maps, offset, outline stroke, simplify"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.95"
+repository = "https://github.com/storytold/craft-libs"
+
+[dependencies]
+craft-geom = { path = "../geom" }
+kurbo = { version = "0.13" }
+thiserror = { version = "2" }
+# Resolved to the vendored copy by the workspace's `[patch.crates-io]`.
+linesweeper = "0.5"
+

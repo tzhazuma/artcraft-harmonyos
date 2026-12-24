@@ -1,0 +1,7 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "PhotoCraft adjustment engine core module" },
+    { "name": "EntryAbility_desc", "value": "PhotoCraft adjustment stack workbench" },
+    { "name": "EntryAbility_label", "value": "PhotoCraft Core" }
+  ]
+}

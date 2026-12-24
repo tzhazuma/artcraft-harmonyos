@@ -9,8 +9,12 @@ dependencies) this copies the crate directory and rewrites its Cargo.toml so tha
   * [package] keys (version, edition, license, rust-version, repository) -> values
   * intra-workspace path dependencies -> relative `path = "../<dir>"` entries
   * crates.io workspace dependencies -> their version/features
+  * git dependencies that point at an extra workspace given with
+    `--extra-workspace url@rev=checkout` -> copied from that checkout and rewritten to
+    `path = "../craft-<dir>"` (used for the craft-libs crates the ArtCraft apps depend on)
+  * optional path dependencies whose target is not vendored (e.g. excluded `vendor/`
+    directories) are dropped together with their `dep:` feature entries
   * [lints], [dev-dependencies] and target dev-dependencies -> dropped
-  * git workspace dependencies -> rejected (this port only vendors crates.io deps)
 """
 import argparse
 import re
@@ -49,104 +53,281 @@ def read_toml(path):
         return tomllib.load(f)
 
 
-def resolve_dep(dep_key, spec, ws_deps, vendor_dirs):
-    """Resolve a dependency inherited from the workspace manifest."""
-    if dep_key not in ws_deps:
-        raise SystemExit(f"dependency {dep_key!r} is workspace=true but missing from [workspace.dependencies]")
-    base = ws_deps[dep_key]
-    if not isinstance(base, dict):
-        base = {"version": base}
-    base = dict(base)
-    spec = dict(spec)
-    spec.pop("workspace", None)
-    if "features" in base and "features" in spec:
-        merged = list(base["features"])
-        for f in spec["features"]:
-            if f not in merged:
-                merged.append(f)
-        base["features"] = merged
-    base.update({k: v for k, v in spec.items() if k != "features"})
-    if "path" in base:
-        path = base.pop("path")
-        pkg = base.get("package", dep_key)
-        if pkg not in vendor_dirs:
-            raise SystemExit(f"internal path dependency {pkg} ({path}) was not vendored")
-        out = {"path": "../" + vendor_dirs[pkg]}
-        out.update(base)
-        return out
-    if "git" in base:
-        raise SystemExit(f"dependency {dep_key!r} is a git dependency ({base['git']}); refusing to vendor")
-    if "version" not in base:
-        raise SystemExit(f"dependency {dep_key!r} has neither path nor version")
-    return base
+def norm_git(url):
+    u = url.strip().rstrip("/")
+    if u.endswith(".git"):
+        u = u[:-4]
+    return u.lower()
 
 
-def rewrite_manifest(src_text, ws_pkg, ws_deps, vendor_dirs, crate_name):
-    out = []
-    section = None
-    drop = False
-    for raw in src_text.splitlines():
-        line = raw
-        m = HEADER_RE.match(line)
-        if m:
-            section = m.group(1).strip()
-            drop = section == "lints" or section.endswith("dev-dependencies") or section == "dev-dependencies"
-            if drop:
-                continue
-            if section.startswith("dependencies.") or section.startswith("build-dependencies.") or re.match(
-                r"^target\..+\.(build-)?dependencies\.", section
-            ):
-                raise SystemExit(f"{crate_name}: dependency sub-tables ({section}) not supported")
-            out.append(line)
-            continue
-        if drop:
-            continue
-        if section == "package":
-            km = KEY_PATH_RE.match(line)
-            if km and km.group(2) == "workspace" and km.group(3).strip() == "true":
-                key = km.group(1)
-                if key not in ws_pkg:
-                    raise SystemExit(f"{crate_name}: workspace.package has no {key}")
-                out.append(f"{key} = {toml_scalar(ws_pkg[key])}")
-                continue
-            if "workspace = true" in line or "workspace=true" in line:
-                raise SystemExit(f"{crate_name}: unsupported package inheritance line: {line!r}")
-            out.append(line)
-            continue
-        if section and DEP_SECTION_RE.match(section):
-            km = KEY_PATH_RE.match(line)
-            if km and km.group(2) == "workspace" and km.group(3).strip() == "true":
-                key = km.group(1)
-                resolved = resolve_dep(key, {}, ws_deps, vendor_dirs)
-                out.append(f"{key} = {inline_table(resolved)}")
-                continue
-            dm = re.match(r"^([A-Za-z0-9_.-]+)\s*=\s*(.+?)\s*$", line)
-            if dm:
-                key, rhs = dm.group(1), dm.group(2)
-                try:
-                    val = parse_value(rhs)
-                except Exception:
+class Workspace:
+    def __init__(self, name, root, prefix=""):
+        self.name = name
+        self.root = Path(root).resolve()
+        self.prefix = prefix
+        ws = read_toml(self.root / "Cargo.toml")
+        w = ws.get("workspace", {})
+        self.pkg = w.get("package", {})
+        self.deps = w.get("dependencies", {})
+        # package name -> source dir name (relative to root) for every path dep in [workspace.dependencies]
+        self.pkg_to_rel = {}
+        for key, spec in self.deps.items():
+            if isinstance(spec, dict) and "path" in spec:
+                pkg = spec.get("package", key)
+                self.pkg_to_rel[pkg] = Path(spec["path"]).as_posix()
+        # also index crates/ dirs by package name (for git deps that are not in workspace.dependencies)
+        crates_dir = self.root / "crates"
+        if crates_dir.is_dir():
+            for c in crates_dir.iterdir():
+                if (c / "Cargo.toml").exists():
+                    try:
+                        m = read_toml(c / "Cargo.toml")
+                    except Exception:
+                        continue
+                    pkg = m.get("package", {}).get("name")
+                    if pkg and pkg not in self.pkg_to_rel:
+                        self.pkg_to_rel[pkg] = "crates/" + c.name
+        self.out_name = {}
+        for pkg, rel in self.pkg_to_rel.items():
+            self.out_name[pkg] = prefix + Path(rel).name
+
+    def src_dir(self, rel):
+        return (self.root / rel).resolve()
+
+
+class Vendorer:
+    def __init__(self, up_ws, extra_ws):
+        self.workspaces = [up_ws] + extra_ws
+        self.selected = {}  # (ws.name, rel) -> (ws, rel, out_dirname, pkgname)
+        self.order = []
+
+    def find_extra(self, base):
+        url = norm_git(base.get("git", ""))
+        rev = base.get("rev")
+        for ws in self.workspaces[1:]:
+            if norm_git(ws.url) == url and (rev is None or ws.rev == rev or rev.startswith(ws.rev) or ws.rev.startswith(rev)):
+                return ws
+        raise SystemExit(f"no --extra-workspace checkout for git dependency {base.get('git')} rev={rev}")
+
+    def resolve(self, ws, key, spec, ctx):
+        """Resolve one dependency entry (after workspace inheritance) to a vendored dir or None (crates.io).
+
+        Returns (out, dropped) where out is the rewritten dep table (without path key) or None.
+        """
+        if "workspace" in spec:
+            if spec["workspace"] is not True:
+                raise SystemExit(f"{ctx}: unsupported workspace dep spec {spec!r}")
+            if key not in ws.deps:
+                raise SystemExit(f"{ctx}: dependency {key!r} is workspace=true but missing from [workspace.dependencies]")
+            base = ws.deps[key]
+            if not isinstance(base, dict):
+                base = {"version": base}
+            base = dict(base)
+            extra = {k: v for k, v in spec.items() if k != "workspace"}
+            if "features" in base and "features" in extra:
+                merged = list(base["features"])
+                for f in extra["features"]:
+                    if f not in merged:
+                        merged.append(f)
+                extra = dict(extra)
+                extra["features"] = merged
+            base.update({k: v for k, v in extra.items() if k != "features"})
+            if "features" in extra and "features" not in base:
+                base["features"] = extra["features"]
+        else:
+            base = dict(spec) if isinstance(spec, dict) else {"version": spec}
+        base = dict(base)
+        optional = bool(base.get("optional", False))
+
+        if "path" in base:
+            rel = (Path(ws.root) / base["path"]).resolve()
+            try:
+                rel.relative_to(ws.root)
+            except ValueError:
+                rel = None
+            if rel is not None and (rel / "Cargo.toml").exists():
+                inner = rel.relative_to(ws.root).as_posix()
+                # internal crate: vendored in place (find its package name)
+                pkg = base.get("package", key)
+                outdir = ws.prefix + Path(inner).name
+                self.queue(ws, inner, outdir, pkg)
+                return rewrite_to_path(base, outdir)
+            # path outside the workspace root (excluded vendor dir) or missing
+            if optional:
+                return "__DROP__"
+            raise SystemExit(f"{ctx}: non-optional path dependency {key!r} ({base['path']}) cannot be vendored")
+
+        if "git" in base:
+            if optional:
+                # optional git dependency whose feature is not enabled by this port: leave it out
+                return "__DROP__"
+            other = self.find_extra(base)
+            pkg = base.get("package", key)
+            if pkg not in other.pkg_to_rel:
+                raise SystemExit(f"{ctx}: git dependency {key!r} ({pkg}) not found in extra workspace {other.name}")
+            inner = other.pkg_to_rel[pkg]
+            outdir = other.out_name[pkg]
+            self.queue(other, inner, outdir, pkg)
+            return rewrite_to_path(base, outdir)
+
+        return base  # crates.io dependency
+
+    def queue(self, ws, rel, outdir, pkg):
+        k = (ws.name, rel)
+        if k in self.selected:
+            return
+        self.selected[k] = (ws, rel, outdir, pkg)
+        self.order.append(k)
+
+    def collect(self, ws, rel, outdir, pkg):
+        ctx = f"{pkg} ({outdir})"
+        manifest_path = ws.src_dir(rel) / "Cargo.toml"
+        m = read_toml(manifest_path)
+        dropped = set()
+        for section in ("dependencies", "build-dependencies"):
+            for key, spec in (m.get(section) or {}).items():
+                res = self.resolve(ws, key, spec, ctx)
+                if res == "__DROP__":
+                    dropped.add(key)
+        for tname, t in (m.get("target") or {}).items():
+            for section in ("dependencies", "build-dependencies"):
+                for key, spec in (t.get(section) or {}).items():
+                    res = self.resolve(ws, key, spec, ctx)
+                    if res == "__DROP__":
+                        dropped.add(key)
+        return dropped
+
+    def rewrite_manifest(self, ws, rel, outdir, pkg, dropped):
+        src = ws.src_dir(rel) / "Cargo.toml"
+        src_text = src.read_text()
+        out = []
+        section = None
+        drop_rest = False
+        for raw in src_text.splitlines():
+            line = raw
+            h = HEADER_RE.match(line)
+            if h:
+                section = h.group(1).strip()
+                if section.startswith("dependencies.") or section.startswith("build-dependencies.") or re.match(
+                    r"^target\..+\.(build-)?dependencies\.", section
+                ):
+                    raise SystemExit(f"{pkg}: dependency sub-tables ({section}) not supported")
+                drop_rest = section == "lints" or section.endswith("dev-dependencies") or section == "dev-dependencies"
+                if not drop_rest:
                     out.append(line)
+                continue
+            if drop_rest:
+                continue
+            if section == "package":
+                km = KEY_PATH_RE.match(line)
+                if km and km.group(2) == "workspace" and km.group(3).strip() == "true":
+                    key = km.group(1)
+                    if key not in ws.pkg:
+                        raise SystemExit(f"{pkg}: workspace.package has no {key}")
+                    out.append(f"{key} = {toml_scalar(ws.pkg[key])}")
                     continue
-                if isinstance(val, dict) and val.get("workspace") is True:
-                    resolved = resolve_dep(key, val, ws_deps, vendor_dirs)
-                    out.append(f"{key} = {inline_table(resolved)}")
-                    continue
-                if isinstance(val, dict) and "workspace" in val:
-                    raise SystemExit(f"{crate_name}: unsupported workspace dep line: {line!r}")
+                if "workspace = true" in line or "workspace=true" in line:
+                    raise SystemExit(f"{pkg}: unsupported package inheritance line: {line!r}")
                 out.append(line)
                 continue
+            if section and DEP_SECTION_RE.match(section):
+                km = KEY_PATH_RE.match(line)
+                if km and km.group(2) == "workspace" and km.group(3).strip() == "true":
+                    key = km.group(1)
+                    res = self.resolve(ws, key, {"workspace": True}, f"{pkg} ({outdir})")
+                    if res == "__DROP__":
+                        continue
+                    out.append(f"{key} = {inline_table(res)}")
+                    continue
+                dm = re.match(r"^([A-Za-z0-9_.-]+)\s*=\s*(.+?)\s*$", line)
+                if dm:
+                    key, rhs = dm.group(1), dm.group(2)
+                    if key in dropped:
+                        continue
+                    try:
+                        val = parse_value(rhs)
+                    except Exception:
+                        out.append(line)
+                        continue
+                    if isinstance(val, dict):
+                        res = self.resolve(ws, key, val, f"{pkg} ({outdir})")
+                        if res == "__DROP__":
+                            continue
+                        if res != val:
+                            out.append(f"{key} = {inline_table(res)}")
+                            continue
+                    out.append(line)
+                    continue
+                out.append(line)
+                continue
+            if section == "features":
+                fm = re.match(r"^([A-Za-z0-9_-]+)\s*=\s*\[(.*)\]\s*$", line.strip())
+                if fm and dropped:
+                    name, inner = fm.group(1), fm.group(2)
+                    items = re.findall(r'"([^"]*)"', inner)
+                    kept = [x for x in items if not any(x == "dep:" + d for d in dropped)]
+                    out.append(f'{name} = [' + ", ".join('"' + x + '"' for x in kept) + "]")
+                    continue
             out.append(line)
+        return "\n".join(out) + "\n"
+
+    def run(self, out_dir):
+        out = Path(out_dir)
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
+        processed = set()
+        while True:
+            todo = [k for k in self.order if k not in processed]
+            if not todo:
+                break
+            k = todo[0]
+            processed.add(k)
+            ws, rel, outdir, pkg = self.selected[k]
+            src = ws.src_dir(rel)
+            dst = out / outdir
+            if dst.exists():
+                raise SystemExit(f"vendor output dir collision: {outdir}")
+            shutil.copytree(src, dst, ignore=shutil.ignore_patterns("target", ".git"))
+            dropped = self.collect(ws, rel, outdir, pkg)
+            manifest_path = dst / "Cargo.toml"
+            manifest_path.write_text(self.rewrite_manifest(ws, rel, outdir, pkg, dropped))
+            print(f"vendored {outdir:24} <- {ws.name}/{rel}" + (f" (dropped optional: {', '.join(sorted(dropped))})" if dropped else ""))
+            # collect() may have queued more crates while writing; loop picks them up
+        for ws in self.workspaces:
+            lic_prefix = "craft-libs-" if ws.prefix else ""
+            for pat in ("LICENSE*", "NOTICE*", "ATTRIBUTION*"):
+                for f in ws.root.glob(pat):
+                    if f.is_file():
+                        target = out / (lic_prefix + f.name)
+                        if not target.exists():
+                            shutil.copy2(f, target)
+        names = sorted(v[2] for v in self.selected.values())
+        print(f"vendored {len(names)} crate(s) into {out}: {', '.join(names)}")
+
+
+def rewrite_to_path(base, outdir):
+    """Turn a resolved dep table into `{ path = "../<outdir>", ... }` keeping features etc."""
+    res = {}
+    res["path"] = "../" + outdir
+    for k, v in base.items():
+        if k in ("workspace", "path", "git", "rev", "tag", "branch", "package", "features", "default-features", "optional"):
             continue
-        out.append(line)
-    return "\n".join(out) + "\n"
-
-
-def crate_dir_for_workspace_path(root, rel):
-    p = (root / rel).resolve()
-    if not (p / "Cargo.toml").exists():
-        raise SystemExit(f"workspace path {rel} has no Cargo.toml")
-    return p
+        if k == "version":
+            continue
+        res[k] = v
+    # keep a stable order: path, package, default-features, features, optional
+    ordered = {"path": res.pop("path")}
+    if "package" in base:
+        ordered["package"] = base["package"]
+    if "default-features" in base:
+        ordered["default-features"] = base["default-features"]
+    if "features" in base:
+        ordered["features"] = base["features"]
+    if "optional" in base:
+        ordered["optional"] = base["optional"]
+    ordered.update(res)
+    return ordered
 
 
 def main():
@@ -155,63 +336,38 @@ def main():
     ap.add_argument("--crates", required=True, help="comma separated crate directory names under crates/")
     ap.add_argument("--out", required=True, help="vendor output directory")
     ap.add_argument("--exclude", default="", help="comma separated crate dirs to refuse (safety)")
+    ap.add_argument(
+        "--extra-workspace",
+        action="append",
+        default=[],
+        metavar="URL@REV=CHECKOUT",
+        help="extra git workspace checkout (e.g. craft-libs) used to vendor git dependencies",
+    )
     a = ap.parse_args()
 
-    root = Path(a.upstream).resolve()
-    ws = read_toml(root / "Cargo.toml")
-    ws_pkg = ws.get("workspace", {}).get("package", {})
-    ws_deps = ws.get("workspace", {}).get("dependencies", {})
+    up_ws = Workspace("upstream", a.upstream)
+    extra = []
+    for item in a.extra_workspace:
+        spec, _, path = item.rpartition("=")
+        url, _, rev = spec.rpartition("@")
+        if not url or not rev or not path:
+            raise SystemExit(f"bad --extra-workspace {item!r}; want URL@REV=CHECKOUT")
+        w = Workspace("extra:" + Path(path).name[-12:], path, prefix="craft-")
+        w.url = url
+        w.rev = rev
+        extra.append(w)
+    vend = Vendorer(up_ws, extra)
     excluded = {x for x in a.exclude.split(",") if x}
-
-    # map cargo package name -> crate source dir for every workspace path dependency
-    pkg_to_src = {}
-    pkg_to_dirname = {}
-    for key, spec in ws_deps.items():
-        if isinstance(spec, dict) and "path" in spec:
-            src = crate_dir_for_workspace_path(root, spec["path"])
-            pkg = spec.get("package", key)
-            pkg_to_src[pkg] = src
-            pkg_to_dirname[pkg] = Path(spec["path"]).name
-
-    wanted = [c.strip() for c in a.crates.split(",") if c.strip()]
-    selected = {}
-    queue = list(wanted)
-    while queue:
-        dirname = queue.pop(0)
-        if dirname in excluded:
-            raise SystemExit(f"refusing excluded crate {dirname}")
-        if dirname in selected:
-            continue
-        src = root / "crates" / dirname
-        if not (src / "Cargo.toml").exists():
-            raise SystemExit(f"upstream crate dir not found: {src}")
-        selected[dirname] = src
-        manifest = read_toml(src / "Cargo.toml")
-        for dep_key, spec in manifest.get("dependencies", {}).items():
-            if isinstance(spec, dict) and spec.get("workspace") is True:
-                base = ws_deps[dep_key]
-                if isinstance(base, dict) and "path" in base:
-                    pkg = base.get("package", dep_key)
-                    queue.append(pkg_to_dirname[pkg])
-
-    vendor_dirs = {pkg: dirname for pkg, dirname in pkg_to_dirname.items()}
-
-    out = Path(a.out)
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
-    for dirname, src in sorted(selected.items()):
-        dst = out / dirname
-        shutil.copytree(src, dst, ignore=shutil.ignore_patterns("target", ".git"))
-        manifest_path = dst / "Cargo.toml"
-        text = rewrite_manifest(manifest_path.read_text(), ws_pkg, ws_deps, vendor_dirs, dirname)
-        manifest_path.write_text(text)
-        print(f"vendored {dirname} <- {src.relative_to(root)}")
-    for pat in ("LICENSE*", "NOTICE*", "ATTRIBUTION*"):
-        for f in root.glob(pat):
-            if f.is_file():
-                shutil.copy2(f, out / f.name)
-    print(f"vendored {len(selected)} crate(s) into {out}: {', '.join(sorted(selected))}")
+    for c in [x.strip() for x in a.crates.split(",") if x.strip()]:
+        if c in excluded:
+            raise SystemExit(f"refusing excluded crate {c}")
+        rel = "crates/" + c
+        if not (up_ws.src_dir(rel) / "Cargo.toml").exists():
+            raise SystemExit(f"upstream crate dir not found: {up_ws.src_dir(rel)}")
+        m = read_toml(up_ws.src_dir(rel) / "Cargo.toml")
+        pkg = m.get("package", {}).get("name", c)
+        vend.queue(up_ws, rel, c, pkg)
+    vend.run(a.out)
 
 
 if __name__ == "__main__":

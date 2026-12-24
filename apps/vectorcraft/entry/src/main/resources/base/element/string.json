@@ -1,0 +1,7 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "VectorCraft path kernel module" },
+    { "name": "EntryAbility_desc", "value": "VectorCraft interactive vector shape workbench" },
+    { "name": "EntryAbility_label", "value": "VectorCraft Core" }
+  ]
+}

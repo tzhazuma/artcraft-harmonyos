@@ -1,0 +1,14 @@
+[package]
+name = "wordcraft-geom"
+version = "0.22.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "WordCraft geometry and units: points, twips, EMU, inches, centimetres; rectangles; measurement parsing"
+
+[features]
+# Picture decoding within a memory budget (`picture`), for the crates that decode pictures.
+image = ["dep:image"]
+
+[dependencies]
+image = { version = "0.25", default-features = false, optional = true }
+serde = { version = "1", features = ["derive", "rc"] }

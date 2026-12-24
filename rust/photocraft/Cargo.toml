@@ -1,0 +1,20 @@
+[package]
+name = "photocraft-ohos-bridge"
+version = "0.24.6"
+edition = "2021"
+publish = false
+description = "C ABI bridge exposing the upstream PhotoCraft CPU compositor adjustment engine to the OpenHarmony NAPI shell"
+
+[lib]
+name = "photocraft_ohos_bridge"
+crate-type = ["staticlib", "rlib"]
+
+[workspace]
+
+[dependencies]
+photocraft-compose = { path = "vendor/compose" }
+photocraft-doc = { path = "vendor/doc" }
+photocraft-color = { path = "vendor/color" }
+photocraft-geom = { path = "vendor/geom" }
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }

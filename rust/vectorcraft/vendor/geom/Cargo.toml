@@ -1,0 +1,13 @@
+[package]
+name = "craft-geom"
+description = "2D vector drawing kernel: the anchor-based editable path model (PathData), shape generators, hit testing, live corners and shape recognition over kurbo"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.95"
+repository = "https://github.com/storytold/craft-libs"
+
+[dependencies]
+kurbo = { version = "0.13", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+

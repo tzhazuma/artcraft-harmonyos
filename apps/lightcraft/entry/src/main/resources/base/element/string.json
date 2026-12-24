@@ -1,0 +1,7 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "LightCraft film-negative conversion core module" },
+    { "name": "EntryAbility_desc", "value": "LightCraft negative conversion workbench" },
+    { "name": "EntryAbility_label", "value": "LightCraft Core" }
+  ]
+}

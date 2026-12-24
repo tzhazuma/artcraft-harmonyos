@@ -1,0 +1,30 @@
+[package]
+name = "wordcraft-doc"
+version = "0.22.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "WordCraft document model: stories, paragraphs, runs, tables, sections, styles, numbering, fields, notes, comments, revisions; edit primitives"
+
+[features]
+# Test inputs other crates' tests share (`cfb_guard::repeating_difat_sample`,
+# `zip_guard::zip64_entry_count_sample`) and the step count of
+# `work::count`; turned on only as a dev-dependency, so never built into
+# the app.
+test-support = ["craft-zip/test-support"]
+
+[dependencies]
+craft-codepage = { path = "../craft-codepage" }
+wordcraft-geom = { path = "../geom" }
+craft-zip = { path = "../craft-zip" }
+base64 = { version = "0.23" }
+log = { version = "0.4" }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+thiserror = { version = "2" }
+unicode-segmentation = { version = "1" }
+
+# Followed links are parsed for the desktop opener (`link::followable_url`); the web build's
+# `window.open` reads links itself, and `url` would add about 235 KB to its wasm.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+url = { version = "2.5" }
+

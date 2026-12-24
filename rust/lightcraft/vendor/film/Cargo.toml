@@ -1,0 +1,10 @@
+[package]
+name = "lightcraft-film"
+version = "0.23.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "LightCraft film-negative conversion: film base, levels in density space, film presets, colour and tone (L1)"
+
+[dependencies]
+# Pure-Rust libm: the conversion's maths gives the same numbers on every target, the browser included.
+libm = { version = "0.2" }

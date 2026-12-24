@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       app_filter:
-        description: "Apps to build: all, or comma separated (gridcraft,cadcraft,soundcraft)"
+        description: "Apps to build: all, or comma separated (gridcraft,cadcraft,soundcraft,wordcraft,photocraft,vectorcraft,lightcraft)"
         default: "all"
         type: string
       publish:
@@ -94,45 +94,83 @@ jobs:
             [gridcraft]=org.tzhazuma.artcraft.gridcraft
             [cadcraft]=org.tzhazuma.artcraft.cadcraft
             [soundcraft]=org.tzhazuma.artcraft.soundcraft
+            [wordcraft]=org.tzhazuma.artcraft.wordcraft
+            [photocraft]=org.tzhazuma.artcraft.photocraft
+            [vectorcraft]=org.tzhazuma.artcraft.vectorcraft
+            [lightcraft]=org.tzhazuma.artcraft.lightcraft
           )
           declare -A VERSION=(
             [gridcraft]=0.20.0
             [cadcraft]=0.22.1
             [soundcraft]=0.21.0
+            [wordcraft]=0.22.0
+            [photocraft]=0.24.6
+            [vectorcraft]=0.27.0
+            [lightcraft]=0.23.0
           )
           declare -A VCODE=(
             [gridcraft]=2000
             [cadcraft]=2201
             [soundcraft]=2100
+            [wordcraft]=2200
+            [photocraft]=2406
+            [vectorcraft]=2700
+            [lightcraft]=2300
           )
           declare -A UPSTREAM_TAG=(
             [gridcraft]=v0.20.0
             [cadcraft]=v0.22.1
             [soundcraft]=v0.21.0
+            [wordcraft]=v0.22.0
+            [photocraft]=v0.24.6
+            [vectorcraft]=v0.27.0
+            [lightcraft]=v0.23.0
           )
           declare -A UPSTREAM_COMMIT=(
             [gridcraft]=fc9fd456b70041e7beced6d295085b83349c3ea3
             [cadcraft]=298515c692d8e90ad93683275c3fbb76b3a4a687
             [soundcraft]=8e700934fd37f74377b21d8625329ac517012e54
+            [wordcraft]=e059dd7ec2d5477a367195d7789ad085a39a8368
+            [photocraft]=3d66f4ef4448acd3ff969884df052d4b8cacf2f7
+            [vectorcraft]=afcec8a0331eda50a9f2fd5063b6bf8b846bb099
+            [lightcraft]=4ddea79fae78d10b3d2b86ac108a26fa9ed01581
           )
           declare -A TITLE=(
             [gridcraft]="GridCraft Core 0.20.0"
             [cadcraft]="CADCraft Core 0.22.1"
             [soundcraft]="SoundCraft Core 0.21.0"
+            [wordcraft]="WordCraft Core 0.22.0"
+            [photocraft]="PhotoCraft Core 0.24.6"
+            [vectorcraft]="VectorCraft Core 0.27.0"
+            [lightcraft]="LightCraft Core 0.23.0"
           )
           declare -A CRATES=(
             [gridcraft]="gridcraft-core, gridcraft-formula, gridcraft-functions, gridcraft-numfmt, gridcraft-model, gridcraft-math, gridcraft-calc"
             [cadcraft]="cadcraft-geom"
             [soundcraft]="soundcraft-dsp"
+            [wordcraft]="wordcraft-doc, wordcraft-geom, craft-codepage, craft-zip (craft-libs@c09cc994)"
+            [photocraft]="photocraft-compose, photocraft-doc, photocraft-color, photocraft-raster, photocraft-vector, photocraft-geom, craft-cms, craft-tracked, craft-ui-macros (craft-libs@56454726)"
+            [vectorcraft]="craft-geom, craft-pathops (VectorCraft path kernel, craft-libs@98f178f2)"
+            [lightcraft]="lightcraft-film"
           )
           declare -A SYM_PREFIX=(
             [gridcraft]=gc_
             [cadcraft]=cad_
             [soundcraft]=snd_
+            [wordcraft]=wc_
+            [photocraft]=pc_
+            [vectorcraft]=vc_
+            [lightcraft]=lc_
+          )
+          declare -A EXTRA=(
+            [wordcraft]="ArkUI interaction: block outline list with selection, tap-to-apply paragraph styles (validated against the document StyleSheet), bold/italic/underline through Document::format_range (run re-splitting), alignment via format_paragraphs, insert/delete blocks including tables via insert_block/remove_block, live word/character counts (Document::word_count, count_chars), search with match offsets and highlighted blocks, JSON save/load in the ability filesDir."
+            [photocraft]="ArkUI interaction: live Canvas preview drawn from the Rust pixel output, before/after toggle, luma histogram, colour probes, and an editable adjustment pipeline stack with per-op sliders (Brightness/Contrast, Exposure, Levels, Curves, Vibrance incl. measured modern tables, Hue/Saturation, Photo Filter, Black & White, Gradient Map, Posterize, Threshold, Invert) applied sequentially by photocraft_compose::adjust::apply_in / adjust_color on a procedural test photograph."
+            [vectorcraft]="ArkUI interaction: interactive Canvas vector editor — 7 shape generators, translate/rotate/scale sliders (kurbo::Affine through PathData::transform), boolean partner shape with cycling op (union/intersect/difference/xor), offset/outline-stroke/simplify effects with join/cap/delta/width/tolerance controls, tap-to-hit-test (PathData::nearest, fill_contains, distance_to_outline), bounds/area/length/anchors readout and SVG path export from BezPath::to_svg."
+            [lightcraft]="ArkUI interaction: live Canvas negative-to-positive preview, before/after toggle, luma histogram, 12 film-stock presets, tone-profile / look / white-balance / monochrome overrides, measured vs base-only analysis toggle, neutral-balance toggle, and sliders (exposure, brightness, contrast, temp, tint, saturation, fade, glow, whites, blacks, range, presat) driving lightcraft_film::Converter::convert on a synthetic colour negative measured with measure()."
           )
 
           if [ "$APP_FILTER" = "all" ] || [ -z "$APP_FILTER" ]; then
-            APPS="gridcraft cadcraft soundcraft"
+            APPS="gridcraft cadcraft soundcraft wordcraft photocraft vectorcraft lightcraft"
           else
             APPS="$(echo "$APP_FILTER" | tr ',' ' ')"
           fi
@@ -197,6 +235,7 @@ jobs:
           - Upstream: storytold/${app} ${UPSTREAM_TAG[$app]} (commit ${UPSTREAM_COMMIT[$app]})
           - Cross-compiled Rust core crates (aarch64-unknown-linux-ohos): ${CRATES[$app]}
           - Frontend: ArkUI (ArkTS) page driving the real upstream Rust core through C ABI -> NAPI (\`lib${app}.so\`); the upstream egui desktop UI is NOT included.
+          - ${EXTRA[$app]:-ArkUI page drives the real upstream Rust core through C ABI -> NAPI (\`lib${app}.so\`).}
           - Built on GitHub Actions: OpenHarmony 5.0.0 (API 12) NDK + hvigor; signed offline with public OpenHarmony debug materials (\`verify-app\` passed in CI).
           - Not installed or run on a physical HarmonyOS/OpenHarmony device yet.
 

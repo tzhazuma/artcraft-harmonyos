@@ -1,0 +1,12 @@
+[package]
+name = "photocraft-color"
+version = "0.24.6"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+craft-cms = { path = "../craft-cms" }
+serde = { version = "1", features = ["derive", "rc"] }
+# Plain data (the engine holds documents in a `Tracked`): the marker and its derive, without the UI.
+craft-tracked = { path = "../craft-tracked" }
+craft-ui-macros = { path = "../craft-ui-macros" }

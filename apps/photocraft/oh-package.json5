@@ -1,0 +1,10 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "photocraft-ohos",
+  "version": "0.24.6",
+  "description": "PhotoCraft adjustment engine core on OpenHarmony (ArkUI + upstream Rust core)",
+  "main": "",
+  "author": "tzhazuma",
+  "license": "Apache-2.0",
+  "dependencies": {}
+}
