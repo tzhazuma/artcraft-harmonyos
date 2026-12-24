@@ -182,9 +182,10 @@ jobs:
             readelf -h "$so" | grep -E "Class:|Machine:"
             readelf -h "$so" | grep -q "Class:.*ELF64"
             readelf -h "$so" | grep -q "Machine:.*AArch64"
+            "$BIN/llvm-nm" -D "$so" > "dist/$app/nm.txt"
             echo "Exported C ABI entry points in $(basename "$so"):"
-            "$BIN/llvm-nm" -D "$so" | grep -E " T ${SYM_PREFIX[$app]}" | head -20
-            "$BIN/llvm-nm" -D "$so" | grep -q " T ${SYM_PREFIX[$app]}version"
+            grep -m 20 -E " T ${SYM_PREFIX[$app]}" "dist/$app/nm.txt"
+            grep -q " T ${SYM_PREFIX[$app]}version" "dist/$app/nm.txt"
             (cd "dist/$app" && sha256sum "$hap_name" > SHA256SUMS.txt && cat SHA256SUMS.txt)
             echo "::endgroup::"
 
