@@ -52,7 +52,7 @@ static napi_value Solid(napi_env env, napi_callback_info info) {
 EXTERN_C_START
 static napi_value Init(napi_env env, napi_value exports) {
     napi_property_descriptor desc[] = {
-        {"version", nullptr, Version, nullptr, nullptr, nullptr, napi_default, nullptr},,
+        {"version", nullptr, Version, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"catalog", nullptr, Catalog, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"solid", nullptr, Solid, nullptr, nullptr, nullptr, napi_default, nullptr},
     };

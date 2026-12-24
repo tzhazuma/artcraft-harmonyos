@@ -61,9 +61,9 @@ static napi_value Palette(napi_env env, napi_callback_info info) {
 EXTERN_C_START
 static napi_value Init(napi_env env, napi_value exports) {
     napi_property_descriptor desc[] = {
-        {"version", nullptr, Version, nullptr, nullptr, nullptr, napi_default, nullptr},,
+        {"version", nullptr, Version, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"catalog", nullptr, Catalog, nullptr, nullptr, nullptr, napi_default, nullptr},
-        {"layout", nullptr, Layout, nullptr, nullptr, nullptr, napi_default, nullptr},,
+        {"layout", nullptr, Layout, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"palette", nullptr, Palette, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);

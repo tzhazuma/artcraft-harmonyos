@@ -61,9 +61,9 @@ static napi_value Adjust(napi_env env, napi_callback_info info) {
 EXTERN_C_START
 static napi_value Init(napi_env env, napi_value exports) {
     napi_property_descriptor desc[] = {
-        {"version", nullptr, Version, nullptr, nullptr, nullptr, napi_default, nullptr},,
+        {"version", nullptr, Version, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"catalog", nullptr, Catalog, nullptr, nullptr, nullptr, napi_default, nullptr},
-        {"render", nullptr, Render, nullptr, nullptr, nullptr, napi_default, nullptr},,
+        {"render", nullptr, Render, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"adjust", nullptr, Adjust, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
