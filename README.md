@@ -226,3 +226,54 @@ signing/                       公开 OpenHarmony 测试/debug 签名材料
   - 本地 WSL 用 OpenHarmony SDK (`toolchain-ci/ohos-sdk` API 12) + CLT 5.0.11.100 `hvigorw assembleHap` 构建 4 个新 app 成功（ArkTS 编译通过）；`cargo build --release --target aarch64-unknown-linux-ohos` 产出各 staticlib；`ohos_sign.py` + Java 21 + `hap-sign-tool.jar` 离线签名并 `verify-app success`（wordcraft 本地实测，其余由 CI 发布后下载复核，见下）；解包复核 `ELF64 AArch64` 且 `NEEDED` 仅 `libace_napi.z.so` / `libhilog_ndk.z.so` / `libc++_shared.so` / `libc.so`，`llvm-nm -D` 可见 `wc_*` / `pc_*` / `vc_*` / `lc_*` 全部导出符号。
   - GitHub Actions：`workflow_dispatch` + `app_filter=wordcraft,photocraft,vectorcraft,lightcraft` 构建、签名、校验并发布 4 个独立 Release（tag `<app>-v<version>-ohos`）。
   - 未做：真机/模拟器安装与运行、ArkUI 页面渲染截图、aarch64 运行时端到端执行（桥接逻辑由 host 单测覆盖；ArkTS 仅通过编译器检查，未做视觉验证）。
+
+## 第三批 3a（2026-12-25）：SolidCraft / FilmCraft / EffectCraft / DesignCraft
+
+把 **SolidCraft**（`tangency-labs/solidcraft`）、**FilmCraft**（`storytold/filmcraft`）、**EffectCraft**（`storytold/effectcraft`）、**DesignCraft**（`storytold/designcraft`）四个应用的上游纯 Rust 核心 crate 交叉编译到 `aarch64-unknown-linux-ohos`，由 ArkUI 交互式工作台通过 C ABI → NAPI 驱动。**本轮上游源码不在本地下载**：`.github/workflows/build-hap.yml` 在 GitHub Actions runner 上调用 `scripts/ci_vendor.py`，用 `codeload.github.com` 下载各上游 tag 的 tarball（以及 `craft-libs` 指定 rev 的 tarball），再调用 `scripts/vendor_crates.py` 把选中的 crate + 路径依赖闭包 vendoring 到 `rust/<app>/vendor/`，然后交叉编译、`hvigorw assembleHap`、`ohos_sign.py` 签名校验并发布。
+
+### 已发布 Release（每个 app 独立 tag，各带 `SHA256SUMS.txt`）
+
+| App | 上游仓库 / tag | 已编译的上游核心 crate | Release tag | Asset | 大小 (bytes) | SHA256 |
+|---|---|---|---|---|---|---|
+| SolidCraft | `tangency-labs/solidcraft` `v0.71.0` | `solidcraft-color`、`solidcraft-display-units` | `solidcraft-v0.71.0-ohos` | `solidcraft-0.71.0-openharmony-arm64.hap` | 2 988 209 | `26a5b9a66570371f93fdba181e2b0047aae8bee5c20de21757bcef212d132894` |
+| FilmCraft | `storytold/filmcraft` `v0.21.1` | `filmcraft-color`、`filmcraft-geom` | `filmcraft-v0.21.1-ohos` | `filmcraft-0.21.1-openharmony-arm64.hap` | 2 996 434 | `9d3b1d920bc789748161c43c80b60640363d9e2b15c5ca928cc5bb343b358241` |
+| EffectCraft | `storytold/effectcraft` `v0.27.0` | `effectcraft-color`、`effectcraft-geom`（+ 传递的 craft-libs@`a754ce61`：`craft-color-transform`、`craft-color`、`craft-cms`） | `effectcraft-v0.27.0-ohos` | `effectcraft-0.27.0-openharmony-arm64.hap` | 7 468 684 | `28c6abe4d32d70393021812cde24cfdbb7d0cb00066c001396cfd2f6fb52237a` |
+| DesignCraft | `storytold/designcraft` `v0.23.0` | `designcraft-color`、`designcraft-geom`（+ 传递的 craft-libs@`4b2db883`：`craft-cms`） | `designcraft-v0.23.0-ohos` | `designcraft-0.23.0-openharmony-arm64.hap` | 10 750 821 | `bbd63748160d72b7c0a409c06ef2d68f1ee1f3eacb2d3804aff1bbcd189bb783` |
+
+Release 链接：<https://github.com/tzhazuma/artcraft-harmonyos/releases/tag/solidcraft-v0.71.0-ohos>、<https://github.com/tzhazuma/artcraft-harmonyos/releases/tag/filmcraft-v0.21.1-ohos>、<https://github.com/tzhazuma/artcraft-harmonyos/releases/tag/effectcraft-v0.27.0-ohos>、<https://github.com/tzhazuma/artcraft-harmonyos/releases/tag/designcraft-v0.23.0-ohos>。
+
+Bundle name 统一为 `org.tzhazuma.artcraft.<app>`；`versionName` 取上游版本号数值（`0.71.0` / `0.21.1` / `0.27.0` / `0.23.0`），`versionCode` 分别为 `7100` / `2101` / `2700` / `2300`，`--min-api 12`。
+
+### 各 App 的 ArkUI 工作台
+
+- **SolidCraft Core**（`apps/solidcraft/.../Index.ets`）：参数化实体（box / triangular prism / cylinder，毫米单位）的正交投影 Canvas，边/顶点由 Rust bridge 计算；`yaw`/`pitch`、宽高深、分段数、小数位 Slider；形状 / 单位（`solidcraft_display_units::unit_scale` + `format_length`：mm、cm、m、in）/ 表面颜色（`solidcraft_color::hex::parse` / `format` / `srgb::decode8` / `encode8`）切换；读出体积/表面积（按显示单位缩放）、顶点与边数、sRGB↔线性色值。
+- **FilmCraft Core**（`apps/filmcraft/.../Index.ets`）：时间线 Canvas（clip 矩形来自 `filmcraft_geom::Rect` + `Affine::scale` 布局，选中/播放头高亮、transition 标记）+ 时间码；clip 列表选择、播放头 Slider、`trim` / `split` / `transition +/-` / `ripple delete` / `append` 操作；调色预览 Canvas（48×27 程序生成场景，`filmcraft_color::srgb_to_linear` → 曝光/通道增益 → `linear_to_srgb` → `rgb_to_ycbcr`(Rec.709) → 饱和度 → `ycbcr_to_rgb`），exposure / contrast / saturation / temperature / tint / lift Slider 与平均色/亮度/裁切统计。
+- **EffectCraft Core**（`apps/effectcraft/.../Index.ets`）：1–3 层图层栈合成到 36×24 预览 Canvas：每层可切颜色、混合模式（循环 `effectcraft_color::blend::BlendMode::ALL`，经 `blend_pixel` 合成，含 noise 参数）、位置 x/y、大小、旋转（`effectcraft_geom::Vec2::rotate_deg`）、feather（`Rect::inflate` + 距离衰减）、opacity；全局 grade（vivid / desaturate / warm / cool / invert，经 `rgb_to_hsl`/`hsl_to_rgb`/`rgb_to_hsv`/`hsv_to_rgb`）；`ec_adjust` 面板显示 `Rgba::from_hex` 归一化、HSL/HSV、luminance、预乘 alpha；3 个内置预设（neon / poster / glass）。
+- **DesignCraft Core**（`apps/designcraft/.../Index.ets`）：画板 Canvas（square / classic / wide）绘制网格卡片，轮廓由 `designcraft_geom::{Rect, Affine::translate/rotate/scale, BezPath}`（kurbo）生成，颜色由 `designcraft_color::Color::lerp` 在起止色之间插值；columns / rows / span（跨列）/ margin / gutter / rotation / scale Slider，shape（rounded / rect / pill / ellipse）与起止色切换，参考线（margin / center-x / center-y）；和谐色板由 `dc_palette`（`Color::complement` / `invert` / `from_hsb`）给出。
+
+### 已知限制
+
+- **未在真机 / 模拟器上安装运行**，ArkUI 页面只通过 ArkTS 编译器检查，未做视觉验证；`.hap` 仅为静态与签名校验（`verify-app` + `unzip` + `readelf` + `llvm-nm`）。
+- 使用**公开 OpenHarmony debug 签名材料**（`signing/`），与第一/二批相同；华为商用 HarmonyOS NEXT 正式版需替换为自有证书重签。
+- 上游 **egui/eframe 桌面 UI 未包含**；只移植上表列出的核心 crate，其余 crate 未编译：
+  - SolidCraft：`solidcraft-geom` / `solidcraft-math` / `solidcraft-kernel*` / `solidcraft-doc` 等依赖 `solidcore/`（SolidCore B-rep 内核）——该目录在 `v0.71.0` 的 GitHub tarball 中**不存在**（非 workspace 成员且未随包分发），因此改用上游零依赖的 `solidcraft-color` + `solidcraft-display-units`；实体网格与投影在 bridge 内生成，不是 B-rep/布尔运算。
+  - FilmCraft：未编译 `filmcraft-time` / `filmcraft-project` / `filmcraft-edit` / `filmcraft-render` / 编解码与 `filmcraft-scopes`；时间线模型与时间码在 bridge 内实现，调色仅覆盖 `filmcraft-color` 的传输函数与 Rec.709 YCbCr 矩阵。
+  - EffectCraft：未编译 `effectcraft-effects` / `render` / `keyframe` / `media` / `export` / `text` 等；合成是 `effectcraft_color::blend_pixel` 对 36×24 程序网格的逐像素混合。
+  - DesignCraft：未编译 `designcraft-doc` / `compose` / `render` / `fonts` / `format`；布局是 bridge 内基于 `designcraft-geom` 的网格，不含文档模型与排版。
+- 桥接 crate 源码内带有 `#[cfg(test)]` 单元测试（`rust/<app>/src/lib.rs`），但本轮 **未执行 host `cargo test`**（CI 只做 `aarch64-unknown-linux-ohos` 交叉编译）；交叉编译与运行期 ABI 由 `.hap` 内导出符号与签名校验间接验证。
+- 第三批通过 CI-time vendoring 构建，`rust/<app>/vendor/` 不提交到仓库；`ci_vendor.py` 与 workflow 中固定的上游 tag / craft-libs rev 决定可复现性，`Cargo.lock` 未回写。
+- workflow 的 `app_filter`：`all` 仍只构建第一批 + 第二批 7 个 app；`all3a` 构建本批 4 个；也可用逗号分隔列出任意子集（如 `solidcraft,filmcraft,effectcraft,designcraft`）。
+
+### 第三批构建设施变更
+
+- 新增 `scripts/ci_vendor.py`：在 runner 上 `urllib` 下载 `https://codeload.github.com/<owner>/<repo>/tar.gz/refs/tags/<tag>`（4 次重试），解包到 `$RUNNER_TEMP/ac3a-upstream/<app>`，再以固定参数调用 `scripts/vendor_crates.py`（EffectCraft/DesignCraft 额外带 `--extra-workspace https://github.com/storytold/craft-libs@<rev>=<checkout>`），并在 `rust/<app>/vendor-source.txt` 写入来源戳。
+- `.github/workflows/build-hap.yml`：为 4 个新 app 增加 `BUNDLE` / `VERSION` / `VCODE` / `UPSTREAM_TAG` / `TITLE` / `CRATES` / `SYM_PREFIX`（`sc_` `fc_` `ec_` `dc_`）条目与 `UPSTREAM_REPO`；循环内对 `UPSTREAM_REPO` 有值的 app 先用 `gh api repos/<repo>/commits/<tag>` 解析 commit SHA（写入 Release notes），再运行 `ci_vendor.py`（每次 `rm -rf rust/<app>/vendor` 保证干净），随后与旧批次相同的交叉编译 → hvigor → 签名 → ELF/符号检查 → `gh release` 流程。未使用 `--locked`，`Cargo.lock` 由 runner 上的 cargo 解析生成。
+- 依赖备注：EffectCraft `effectcraft-color` 依赖 craft-libs 的 `craft-color-transform`（并传递 `craft-cms`、`craft-color`）；DesignCraft `designcraft-color` 传递依赖 `craft-cms`。均为纯 Rust，无 `ring`/`openssl-sys`/`cmake` 构建。
+
+### 本地验证记录（2026-12-25）
+
+- 用 `curl` 经本地代理从 4 个 Release 下载 `.hap` 与 `SHA256SUMS.txt` 到 `/home/azuma/harmonyos/work/verify-b3a/<app>/`，逐一核对：本地 `sha256sum` == `SHA256SUMS.txt` == GitHub API asset `digest` == asset `size`（见上表）。
+- 用 `/home/azuma/harmonyos/sdk5.0/unpacked/toolchains/toolchains/lib/hap-sign-tool.jar verify-app`（Java 21）复核：4 个 `.hap` 均返回 `verify-app success`（仅 WARN 缺少可选 `outproof` 参数）。
+- `unzip -l`：4 个包均含 `ets/modules.abc` 与 `libs/arm64-v8a/lib<app>.so`；`readelf -h` 均为 `ELF64` + `AArch64`。
+- `llvm-nm -D` 导出符号：`sc_catalog sc_free_string sc_solid sc_version`；`fc_catalog fc_free_string fc_grade fc_timeline fc_version`；`ec_adjust ec_catalog ec_free_string ec_render ec_version`；`dc_catalog dc_free_string dc_layout dc_palette dc_version`。
+- 未做：真机/模拟器安装运行、ArkUI 视觉验证、host `cargo test`（CI 只做交叉编译）、aarch64 运行时端到端执行。
