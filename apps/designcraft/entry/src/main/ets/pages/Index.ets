@@ -106,10 +106,10 @@ struct Index {
   @State cols: number = 3;
   @State rows: number = 2;
   @State span: number = 1;
-  @State margin: number = 16;
+  @State marginV: number = 16;
   @State gutter: number = 8;
-  @State rotation: number = 0;
-  @State scale: number = 1;
+  @State rotDeg: number = 0;
+  @State scaleV: number = 1;
 
   @State gridLine: string = '';
   @State swatchLine: string = '';
@@ -158,8 +158,8 @@ struct Index {
       const base = this.paletteHex.length > 0 ? this.paletteHex[this.colorIdx % this.paletteHex.length] : '#3b82f6';
       const end = this.paletteHex.length > 0 ? this.paletteHex[this.endIdx % this.paletteHex.length] : '#22d3ee';
       const args = `{"artboard":"${board}","artboard_h":240,"cols":${this.cols.toFixed(0)},"rows":${this.rows.toFixed(0)},` +
-        `"span":${this.span.toFixed(0)},"margin":${this.num(this.margin)},"gutter":${this.num(this.gutter)},` +
-        `"rotation":${this.num(this.rotation)},"scale":${this.num(this.scale)},"shape":"${shape}",` +
+        `"span":${this.span.toFixed(0)},"margin":${this.num(this.marginV)},"gutter":${this.num(this.gutter)},` +
+        `"rotation":${this.num(this.rotDeg)},"scale":${this.num(this.scaleV)},"shape":"${shape}",` +
         `"color":"${base}","color_end":"${end}"}`;
       const r = JSON.parse(dc.layout(args)) as LayoutResult;
       if (!r.ok) {
@@ -335,9 +335,9 @@ struct Index {
         }.width('100%')
         Row({ space: 6 }) {
           Text('margin').fontSize(11).width(78)
-          Slider({ value: this.margin, min: 0, max: 48, step: 1 }).layoutWeight(1)
-            .onChange((v: number) => { this.margin = v; this.render(); })
-          Text(this.margin.toFixed(0)).fontSize(11).width(44)
+          Slider({ value: this.marginV, min: 0, max: 48, step: 1 }).layoutWeight(1)
+            .onChange((v: number) => { this.marginV = v; this.render(); })
+          Text(this.marginV.toFixed(0)).fontSize(11).width(44)
         }.width('100%')
         Row({ space: 6 }) {
           Text('gutter').fontSize(11).width(78)
@@ -347,15 +347,15 @@ struct Index {
         }.width('100%')
         Row({ space: 6 }) {
           Text('rotation°').fontSize(11).width(78)
-          Slider({ value: this.rotation, min: -45, max: 45, step: 1 }).layoutWeight(1)
-            .onChange((v: number) => { this.rotation = v; this.render(); })
-          Text(this.rotation.toFixed(0)).fontSize(11).width(44)
+          Slider({ value: this.rotDeg, min: -45, max: 45, step: 1 }).layoutWeight(1)
+            .onChange((v: number) => { this.rotDeg = v; this.render(); })
+          Text(this.rotDeg.toFixed(0)).fontSize(11).width(44)
         }.width('100%')
         Row({ space: 6 }) {
           Text('scale').fontSize(11).width(78)
-          Slider({ value: this.scale, min: 0.5, max: 1.6, step: 0.05 }).layoutWeight(1)
-            .onChange((v: number) => { this.scale = v; this.render(); })
-          Text(this.scale.toFixed(2)).fontSize(11).width(44)
+          Slider({ value: this.scaleV, min: 0.5, max: 1.6, step: 0.05 }).layoutWeight(1)
+            .onChange((v: number) => { this.scaleV = v; this.render(); })
+          Text(this.scaleV.toFixed(2)).fontSize(11).width(44)
         }.width('100%')
 
         Text('Limitation: the ArkUI page drives designcraft-color and designcraft-geom on a bridge-built grid layout; the document/compose/render crates and the egui desktop UI are not part of this port. Not yet run on a physical HarmonyOS device.')

@@ -104,7 +104,7 @@ struct Index {
   @State clipNames: string[] = [];
 
   @State exposure: number = 0;
-  @State contrast: number = 1;
+  @State contrastV: number = 1;
   @State saturation: number = 1;
   @State temperature: number = 0;
   @State tint: number = 0;
@@ -236,7 +236,7 @@ struct Index {
 
   grade(): void {
     try {
-      const args = `{"exposure":${this.num(this.exposure)},"contrast":${this.num(this.contrast)},"saturation":${this.num(this.saturation)},` +
+      const args = `{"exposure":${this.num(this.exposure)},"contrast":${this.num(this.contrastV)},"saturation":${this.num(this.saturation)},` +
         `"temperature":${this.num(this.temperature)},"tint":${this.num(this.tint)},"lift":${this.num(this.lift)},` +
         `"clip":"${this.selName.length > 0 ? this.selName : 'A-roll'}"}`;
       const r = JSON.parse(fc.grade(args)) as GradeResult;
@@ -367,9 +367,9 @@ struct Index {
         }.width('100%')
         Row({ space: 6 }) {
           Text('contrast').fontSize(11).width(78)
-          Slider({ value: this.contrast, min: 0.4, max: 2, step: 0.05 }).layoutWeight(1)
-            .onChange((v: number) => { this.contrast = v; this.grade(); })
-          Text(this.contrast.toFixed(2)).fontSize(11).width(44)
+          Slider({ value: this.contrastV, min: 0.4, max: 2, step: 0.05 }).layoutWeight(1)
+            .onChange((v: number) => { this.contrastV = v; this.grade(); })
+          Text(this.contrastV.toFixed(2)).fontSize(11).width(44)
         }.width('100%')
         Row({ space: 6 }) {
           Text('saturation').fontSize(11).width(78)
