@@ -1,0 +1,10 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "soundcraft-ohos",
+  "version": "0.21.0",
+  "description": "SoundCraft DSP core on OpenHarmony (ArkUI frontend + upstream Rust core)",
+  "main": "",
+  "author": "tzhazuma",
+  "license": "Apache-2.0",
+  "dependencies": {}
+}

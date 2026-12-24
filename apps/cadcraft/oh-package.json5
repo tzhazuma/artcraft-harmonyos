@@ -1,0 +1,10 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "cadcraft-ohos",
+  "version": "0.22.1",
+  "description": "CADCraft geometry core on OpenHarmony (ArkUI frontend + upstream Rust core)",
+  "main": "",
+  "author": "tzhazuma",
+  "license": "Apache-2.0",
+  "dependencies": {}
+}

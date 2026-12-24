@@ -1,0 +1,10 @@
+{
+  "app": {
+    "bundleName": "org.tzhazuma.artcraft.soundcraft",
+    "vendor": "tzhazuma",
+    "versionCode": 2100,
+    "versionName": "0.21.0",
+    "icon": "$media:app_icon",
+    "label": "$string:app_name"
+  }
+}

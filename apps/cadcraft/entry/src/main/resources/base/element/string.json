@@ -1,0 +1,7 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "CADCraft geometry core module" },
+    { "name": "EntryAbility_desc", "value": "CADCraft geometry workbench" },
+    { "name": "EntryAbility_label", "value": "CADCraft Core" }
+  ]
+}

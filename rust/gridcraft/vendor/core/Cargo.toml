@@ -1,0 +1,15 @@
+[package]
+name = "gridcraft-core"
+version = "0.20.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "GridCraft core types: cell addresses, values, errors, date serials"
+
+[dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+thiserror = { version = "2" }
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+

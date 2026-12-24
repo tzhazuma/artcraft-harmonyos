@@ -1,0 +1,21 @@
+[package]
+name = "gridcraft-ohos-bridge"
+version = "0.20.0"
+edition = "2021"
+publish = false
+description = "C ABI bridge exposing the upstream GridCraft formula/calc/model core crates to the OpenHarmony NAPI shell"
+
+[lib]
+name = "gridcraft_ohos_bridge"
+crate-type = ["staticlib", "rlib"]
+
+[workspace]
+
+[dependencies]
+gridcraft-core = { path = "vendor/core" }
+gridcraft-calc = { path = "vendor/calc" }
+gridcraft-formula = { path = "vendor/formula" }
+gridcraft-functions = { path = "vendor/functions" }
+gridcraft-numfmt = { path = "vendor/numfmt" }
+gridcraft-model = { path = "vendor/model" }
+serde_json = "1"

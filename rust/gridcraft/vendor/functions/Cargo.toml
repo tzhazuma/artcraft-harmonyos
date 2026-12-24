@@ -1,0 +1,10 @@
+[package]
+name = "gridcraft-functions"
+version = "0.20.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "GridCraft worksheet function library: math, statistics, text, dates, lookup, financial, engineering"
+
+[dependencies]
+gridcraft-core = { path = "../core" }
+regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }

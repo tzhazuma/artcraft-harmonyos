@@ -1,0 +1,7 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "SoundCraft DSP core module" },
+    { "name": "EntryAbility_desc", "value": "SoundCraft DSP analyzer" },
+    { "name": "EntryAbility_label", "value": "SoundCraft Core" }
+  ]
+}

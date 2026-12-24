@@ -1,0 +1,7 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "GridCraft core module" },
+    { "name": "EntryAbility_desc", "value": "GridCraft formula evaluator" },
+    { "name": "EntryAbility_label", "value": "GridCraft Core" }
+  ]
+}

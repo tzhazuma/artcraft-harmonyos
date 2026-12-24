@@ -1,0 +1,13 @@
+# hvigor / OpenHarmony build outputs
+**/local.properties
+**/.hvigor/
+**/.cxx/
+**/oh_modules/
+**/build/
+**/oh-package-lock.json5
+apps/*/entry/src/main/cpp/prebuilt/*.a
+
+# Rust build outputs (Cargo.lock files are committed)
+rust/*/target/
+**/__pycache__/
+dist/

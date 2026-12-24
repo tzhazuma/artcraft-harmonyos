@@ -1,0 +1,10 @@
+{
+  "app": {
+    "bundleName": "org.tzhazuma.artcraft.gridcraft",
+    "vendor": "tzhazuma",
+    "versionCode": 2000,
+    "versionName": "0.20.0",
+    "icon": "$media:app_icon",
+    "label": "$string:app_name"
+  }
+}

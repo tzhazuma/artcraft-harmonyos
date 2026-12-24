@@ -1,0 +1,14 @@
+[package]
+name = "gridcraft-calc"
+version = "0.20.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "GridCraft calculation engine: dependency graph, recalculation, evaluator, dynamic arrays"
+
+[dependencies]
+gridcraft-core = { path = "../core" }
+gridcraft-formula = { path = "../formula" }
+gridcraft-functions = { path = "../functions" }
+gridcraft-numfmt = { path = "../numfmt" }
+gridcraft-model = { path = "../model" }
+log = { version = "0.4" }

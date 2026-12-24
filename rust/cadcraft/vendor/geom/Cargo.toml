@@ -1,0 +1,9 @@
+[package]
+name = "cadcraft-geom"
+description = "CADCraft geometry: f64 vectors, curves, arcs, splines, intersections, offsets, snaps"
+version = "0.22.1"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+serde = { version = "1", features = ["derive", "rc"] }

@@ -1,0 +1,12 @@
+[package]
+name = "gridcraft-math"
+version = "0.20.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "GridCraft equations: LaTeX laid out as plain glyph, rule and path data, and OMML for xlsx"
+
+[dependencies]
+ratex-parser = { version = "=0.1.14" }
+ratex-layout = { version = "=0.1.14" }
+ratex-types = { version = "=0.1.14" }
+ratex-font = { version = "=0.1.14" }

@@ -1,0 +1,217 @@
+name: Build ArtCraft OpenHarmony .hap (Rust core cross-compile + ArkUI shell)
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_filter:
+        description: "Apps to build: all, or comma separated (gridcraft,cadcraft,soundcraft)"
+        default: "all"
+        type: string
+      publish:
+        description: "Publish signed .hap assets to per-app GitHub Releases"
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-hap-${{ github.event.inputs.app_filter || 'all' }}
+  cancel-in-progress: false
+
+env:
+  TC_ROOT: ${{ github.workspace }}/.ohos-toolchain
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Rust stable with aarch64-unknown-linux-ohos target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-ohos
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-artcraft-ohos-${{ hashFiles('rust/*/Cargo.lock') }}
+
+      - name: Restore OpenHarmony SDK + CLT cache
+        id: tc_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.TC_ROOT }}
+          key: ohos-sdk-5.0.0.71-clt-5.0.11.100-v1
+
+      - name: Set up OpenHarmony SDK and CLT (download once per cache)
+        run: python3 scripts/setup_ohos_toolchain.py --root "$TC_ROOT" --workers 16
+
+      - name: Save OpenHarmony SDK + CLT cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.TC_ROOT }}
+          key: ohos-sdk-5.0.0.71-clt-5.0.11.100-v1
+
+      - name: Build, sign and publish selected apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_FILTER: ${{ github.event.inputs.app_filter || 'all' }}
+          PUBLISH: ${{ github.event.inputs.publish || 'true' }}
+          SDK_DIR: ${{ env.TC_ROOT }}/ohos-sdk
+          CLT_DIR: ${{ env.TC_ROOT }}/command-line-tools
+        run: |
+          set -euo pipefail
+          export OHOS_BASE_SDK_HOME="$SDK_DIR"
+          export DEVECO_SDK_HOME="$SDK_DIR"
+          export DEVECO_NODE_HOME="$(dirname "$(dirname "$(command -v node)")")"
+          export NODE_HOME="$DEVECO_NODE_HOME"
+
+          BIN="$SDK_DIR/12/native/llvm/bin"
+          export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_LINKER="$BIN/aarch64-unknown-linux-ohos-clang++"
+          export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_AR="$BIN/llvm-ar"
+          export AR_aarch64_unknown_linux_ohos="$BIN/llvm-ar"
+          export CC_aarch64_unknown_linux_ohos="$BIN/aarch64-unknown-linux-ohos-clang"
+          export CXX_aarch64_unknown_linux_ohos="$BIN/aarch64-unknown-linux-ohos-clang++"
+          export CARGO_TERM_COLOR=always
+
+          declare -A BUNDLE=(
+            [gridcraft]=org.tzhazuma.artcraft.gridcraft
+            [cadcraft]=org.tzhazuma.artcraft.cadcraft
+            [soundcraft]=org.tzhazuma.artcraft.soundcraft
+          )
+          declare -A VERSION=(
+            [gridcraft]=0.20.0
+            [cadcraft]=0.22.1
+            [soundcraft]=0.21.0
+          )
+          declare -A VCODE=(
+            [gridcraft]=2000
+            [cadcraft]=2201
+            [soundcraft]=2100
+          )
+          declare -A UPSTREAM_TAG=(
+            [gridcraft]=v0.20.0
+            [cadcraft]=v0.22.1
+            [soundcraft]=v0.21.0
+          )
+          declare -A UPSTREAM_COMMIT=(
+            [gridcraft]=fc9fd456b70041e7beced6d295085b83349c3ea3
+            [cadcraft]=298515c692d8e90ad93683275c3fbb76b3a4a687
+            [soundcraft]=8e700934fd37f74377b21d8625329ac517012e54
+          )
+          declare -A TITLE=(
+            [gridcraft]="GridCraft Core 0.20.0"
+            [cadcraft]="CADCraft Core 0.22.1"
+            [soundcraft]="SoundCraft Core 0.21.0"
+          )
+          declare -A CRATES=(
+            [gridcraft]="gridcraft-core, gridcraft-formula, gridcraft-functions, gridcraft-numfmt, gridcraft-model, gridcraft-math, gridcraft-calc"
+            [cadcraft]="cadcraft-geom"
+            [soundcraft]="soundcraft-dsp"
+          )
+          declare -A SYM_PREFIX=(
+            [gridcraft]=gc_
+            [cadcraft]=cad_
+            [soundcraft]=snd_
+          )
+
+          if [ "$APP_FILTER" = "all" ] || [ -z "$APP_FILTER" ]; then
+            APPS="gridcraft cadcraft soundcraft"
+          else
+            APPS="$(echo "$APP_FILTER" | tr ',' ' ')"
+          fi
+          echo "Selected apps: $APPS"
+
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+
+          for app in $APPS; do
+            if [ -z "${BUNDLE[$app]:-}" ]; then
+              echo "::error::unknown app '$app'"; exit 1
+            fi
+            ver="${VERSION[$app]}"
+            bundle="${BUNDLE[$app]}"
+            hap_name="${app}-${ver}-openharmony-arm64.hap"
+            echo "==================== $app $ver ($bundle) ===================="
+
+            echo "::group::[$app] Cross-compile Rust bridge (aarch64-unknown-linux-ohos)"
+            (cd "rust/$app" && cargo build --release --target aarch64-unknown-linux-ohos)
+            staticlib="rust/$app/target/aarch64-unknown-linux-ohos/release/lib${app}_ohos_bridge.a"
+            test -f "$staticlib"
+            mkdir -p "apps/$app/entry/src/main/cpp/prebuilt"
+            cp "$staticlib" "apps/$app/entry/src/main/cpp/prebuilt/lib${app}_bridge.a"
+            echo "::endgroup::"
+
+            echo "::group::[$app] Build .hap with hvigor (ArkTS + CMake/NAPI linking the Rust staticlib)"
+            echo "sdk.dir=$SDK_DIR" > "apps/$app/local.properties"
+            (cd "apps/$app" && bash "$CLT_DIR/bin/hvigorw" assembleHap --mode module -p product=default --no-daemon)
+            unsigned="apps/$app/entry/build/default/outputs/default/entry-default-unsigned.hap"
+            test -f "$unsigned"
+            echo "::endgroup::"
+
+            echo "::group::[$app] Sign + verify (.hap, ELF64 AArch64, exported C ABI symbols)"
+            mkdir -p "dist/$app"
+            out="dist/$app/$hap_name"
+            python3 scripts/ohos_sign.py \
+              --unsigned "$unsigned" --out "$out" \
+              --bundle "$bundle" --version-name "$ver" --version-code "${VCODE[$app]}" \
+              --min-api 12 \
+              --materials "$GITHUB_WORKSPACE/signing" \
+              --jar "$SDK_DIR/12/toolchains/lib/hap-sign-tool.jar" \
+              --work "dist/$app/sign-work"
+            rm -rf "dist/$app/extract"
+            mkdir -p "dist/$app/extract"
+            unzip -q -o "$out" "libs/arm64-v8a/*" -d "dist/$app/extract"
+            so="dist/$app/extract/libs/arm64-v8a/lib${app}.so"
+            test -f "$so"
+            readelf -h "$so" | grep -E "Class:|Machine:"
+            readelf -h "$so" | grep -q "Class:.*ELF64"
+            readelf -h "$so" | grep -q "Machine:.*AArch64"
+            echo "Exported C ABI entry points in $(basename "$so"):"
+            "$BIN/llvm-nm" -D "$so" | grep -E " T ${SYM_PREFIX[$app]}" | head -20
+            "$BIN/llvm-nm" -D "$so" | grep -q " T ${SYM_PREFIX[$app]}version"
+            (cd "dist/$app" && sha256sum "$hap_name" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+            echo "::endgroup::"
+
+            if [ "$PUBLISH" = "true" ]; then
+              tag="${app}-v${ver}-ohos"
+              notes=$(cat <<NOTES
+          ${TITLE[$app]} — OpenHarmony / HarmonyOS native package (arm64-v8a .hap)
+
+          - Upstream: storytold/${app} ${UPSTREAM_TAG[$app]} (commit ${UPSTREAM_COMMIT[$app]})
+          - Cross-compiled Rust core crates (aarch64-unknown-linux-ohos): ${CRATES[$app]}
+          - Frontend: ArkUI (ArkTS) page driving the real upstream Rust core through C ABI -> NAPI (\`lib${app}.so\`); the upstream egui desktop UI is NOT included.
+          - Built on GitHub Actions: OpenHarmony 5.0.0 (API 12) NDK + hvigor; signed offline with public OpenHarmony debug materials (\`verify-app\` passed in CI).
+          - Not installed or run on a physical HarmonyOS/OpenHarmony device yet.
+
+          Asset: \`${hap_name}\` with \`SHA256SUMS.txt\`.
+          NOTES
+          )
+              if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+                gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber "dist/$app/$hap_name" "dist/$app/SHA256SUMS.txt"
+              else
+                gh release create "$tag" -R "$GITHUB_REPOSITORY" \
+                  --title "${TITLE[$app]} — OpenHarmony arm64 (.hap)" \
+                  --notes "$notes" \
+                  "dist/$app/$hap_name" "dist/$app/SHA256SUMS.txt"
+              fi
+              gh release view "$tag" -R "$GITHUB_REPOSITORY" --json url,assets --jq '{url, assets:[.assets[]|{name,size,digest}]}'
+            else
+              echo "publish disabled; signed asset left in dist/$app/$hap_name"
+            fi
+          done
