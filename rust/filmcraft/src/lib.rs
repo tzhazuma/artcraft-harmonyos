@@ -323,7 +323,7 @@ fn grade(args: &Json) -> Json {
         "params": {"exposure": exposure, "contrast": contrast, "saturation": saturation,
                    "temperature": temperature, "tint": tint, "lift": lift},
         "transfer_srgb_half": r3(linear_to_srgb(0.5) as f64),
-        "transfer_rec709_half": r3(filmcraft_color::from_linear(0.5, Transfer::Rec709) as f64),
+        "transfer_rec709_half": r3(filmcraft_color::from_linear(0.5, Transfer::Bt709) as f64),
         "via": ["filmcraft_color::srgb_to_linear", "filmcraft_color::rgb_to_ycbcr", "filmcraft_color::ycbcr_to_rgb", "filmcraft_color::linear_to_srgb"]
     })
 }
