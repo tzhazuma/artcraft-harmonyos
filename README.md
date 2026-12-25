@@ -277,3 +277,73 @@ Bundle name 统一为 `org.tzhazuma.artcraft.<app>`；`versionName` 取上游版
 - `unzip -l`：4 个包均含 `ets/modules.abc` 与 `libs/arm64-v8a/lib<app>.so`；`readelf -h` 均为 `ELF64` + `AArch64`。
 - `llvm-nm -D` 导出符号：`sc_catalog sc_free_string sc_solid sc_version`；`fc_catalog fc_free_string fc_grade fc_timeline fc_version`；`ec_adjust ec_catalog ec_free_string ec_render ec_version`；`dc_catalog dc_free_string dc_layout dc_palette dc_version`。
 - 未做：真机/模拟器安装运行、ArkUI 视觉验证、host `cargo test`（CI 只做交叉编译）、aarch64 运行时端到端执行。
+
+## 第四批 Batch 4（2026-12-25）：AniCraft / TextureCraft / MaterialCraft
+
+把 **AniCraft**（`storytold/anicraft`）、**TextureCraft**（`storytold/texturecraft`）、**MaterialCraft**（`storytold/materialcraft`）的上游纯 Rust 核心 crate 交叉编译到 `aarch64-unknown-linux-ohos`，由 ArkUI 交互式工作台通过 C ABI → NAPI 驱动。**上游 commit 与 Android 构建严格对齐**（同一 tag、同一 commit）：
+
+| App | 上游 tag | 固定 commit SHA（与 Android 构建一致） |
+|---|---|---|
+| AniCraft | `v0.3.0` | `e2e8a68d6791d088553fb295d6820f2eb72015b7` |
+| TextureCraft | `v0.7.4` | `a9bcffc905db6ae3d9c421474ac21b5c3d692227` |
+| MaterialCraft | `v0.5.0` | `c913d46dd0d04061be13b885212dc366e6a89123` |
+
+CI 在构建每个 app 前先用 `gh api repos/<repo>/commits/<tag>` 解析 tag 的 commit，并与 `PINNED_COMMIT` 中固定 SHA 比对（不一致直接失败）；`scripts/ci_vendor.py` 改为**按 commit SHA 下载 tarball**（`https://codeload.github.com/<owner>/<repo>/tar.gz/<commit>`），`rust/<app>/vendor-source.txt` 同时记录 `tag=` 与 `commit=`。上游源码仍只在 GitHub Actions runner 上由 `ci_vendor.py` + `vendor_crates.py` vendoring，不提交到仓库。
+
+### 已发布 Release（每个 app 独立 tag，各带 `SHA256SUMS.txt`）
+
+| App | 上游仓库 / tag | 已编译的上游核心 crate | Release tag | Asset | 大小 (bytes) | SHA256 |
+|---|---|---|---|---|---|---|
+| AniCraft | `storytold/anicraft` `v0.3.0` | `anicraft-doc`、`anicraft-geom`、`anicraft-actions`、`anicraft-audio`（+ craft-libs `craft-palette@de97c35f`、`craft-mime`/`craft-image-codecs@f0f4758c`、`craft-audio@e2bf53f2` 及其传递依赖 `craft-codepage`、`craft-jpeg`、`craft-metadata`、`craft-tiff`、`craft-media`、`craft-xml`、`craft-heif`；共 15 个 crate） | `anicraft-v0.3.0-ohos` | `anicraft-0.3.0-openharmony-arm64.hap` | 21 093 479 | `67aadd38aa967d0effa0f6e6f942c89e14139d2add360ceb26405072bf3c7762` |
+| TextureCraft | `storytold/texturecraft` `v0.7.4` | `texturecraft-texel`、`texturecraft-core`（共 2 个 crate，零 craft-libs 依赖） | `texturecraft-v0.7.4-ohos` | `texturecraft-0.7.4-openharmony-arm64.hap` | 3 605 013 | `6c5a40194586419e1637bdc03639e454903b3776508ab6524a87fcaf25ac7ff4` |
+| MaterialCraft | `storytold/materialcraft` `v0.5.0` | `materialcraft-nodes`、`materialcraft-core`、`craft-texture`（craft-libs@`b8c29958`，并传递 `craft-font-catalog`、`craft-image-codecs`、`craft-exr`、`craft-hdr`、`craft-dds`、`craft-jpeg`、`craft-metadata`、`craft-tiff`、`craft-cms`、`craft-heif`、`craft-jxl`、`craft-video`、`craft-media`、`craft-snappy`；共 17 个 crate） | `materialcraft-v0.5.0-ohos` | `materialcraft-0.5.0-openharmony-arm64.hap` | 11 291 586 | `defe82498ca4e446036eb96f1d1b55820dac0fc26998e2c13379403c6cd004eb` |
+
+Release 链接：<https://github.com/tzhazuma/artcraft-harmonyos/releases/tag/anicraft-v0.3.0-ohos>、<https://github.com/tzhazuma/artcraft-harmonyos/releases/tag/texturecraft-v0.7.4-ohos>、<https://github.com/tzhazuma/artcraft-harmonyos/releases/tag/materialcraft-v0.5.0-ohos>。
+
+Bundle name：`org.tzhazuma.artcraft.anicraft` / `org.tzhazuma.artcraft.texturecraft` / `org.tzhazuma.artcraft.materialcraft`；`versionName` 取上游版本（`0.3.0` / `0.7.4` / `0.5.0`），`versionCode` 分别为 `300` / `740` / `500`，`--min-api 12`，`runtimeOS: OpenHarmony`。
+
+### Bridge C ABI 与上游调用（Rust 侧计算，非 ArkTS 假算）
+
+- **AniCraft**（`rust/anicraft`，静态库 `libanicraft_bridge.a` → `libanicraft.so`；导出 `ac_version`、`ac_catalog`、`ac_scene`、`ac_easing`、`ac_free_string`）：
+  - `ac_scene` 用 `anicraft_doc::evaluate` / `sample::demo` / `sample::arm` / `sample::interactive` 在指定帧求值出真实 `DisplayList`，再用 `anicraft_geom::Path::flatten(&item.transform, 0.5)` 得到 stage 空间折线；fill（Solid / Linear / Radial 渐变，含 stops 与 `ColorTransform::apply`）与 stroke（颜色、宽度、alpha）一并序列化为 JSON。`ac_scene` 的 `doc:"editable"` 模式用上游 `Document`/`Layer`/`Keyframe`/`Element`/`Shape`/`Tween` 构造可编辑文档，由上游 timeline 求值器做关键帧插值（含 `Easing` 曲线），不是 bridge 自算插值。
+  - `ac_easing` 调用 `anicraft_doc::Easing::from_name` / `Easing::CubicBezier` 的 `Easing::apply(t)` 采样整条曲线。
+- **TextureCraft**（`rust/texturecraft`；导出 `tc_version`、`tc_catalog`、`tc_render`、`tc_free_string`）：
+  - `tc_render` 在 96×96 texel 上：`texturecraft_texel::noise::{perlin,value,worley,cellular,fbm}` 生成两层程序化高度；用 `texturecraft_core::gradient_input::shape_gray` 做 balance/contrast/invert；用 `texturecraft_core::blend::{blend3,mix3}` 按所选 `BlendMode`（来自上游菜单，含 Overlay/Multiply/Screen 等）混合细节层；用 `curve_preset::CurvePreset::at` 整形；`gradient_input::ramp` 映射到调色板（线性空间）；`height_to_normal::HeightToNormal::{normal_for_size}` 由高度斜率算切线空间法线；每 texel 用 `StylizedLighting::library().shading(SunAndSky{DirectionalLight{azimuth,elevation,intensity,color},sky_intensity,diffuse_ao})` 的 `StylizedShading::shade(albedo, normal, [ao, curvature], &channels)`（`channel::Channel::ALL` 默认通道表，覆盖 Roughness/Metallic）做 Cook-Torrance 着色；AO/曲率由 bridge 对高度做 5×5 环绕模糊近似；`texturecraft_texel::linear_to_srgb` 转显示色。结果盒式降采样为 42×42 hex 网格。
+  - `tc_catalog` 列出上游 `BlendMode::all()`、`CurvePreset::ALL`、noise/pattern/palette/view 选项。
+- **MaterialCraft**（`rust/materialcraft`；导出 `mc_version`、`mc_catalog`、`mc_render`、`mc_free_string`）：
+  - `mc_render` 直接调用 `materialcraft_nodes::find(id)` 的 `NodeDefinition::cook`（真实上游节点 CPU 实现），构造 `CookContext { w,h,seed,format:F32,inputs,params,resource,vars }` 串成节点链：`levels`（in_low/mid/high → out_low/high）→ `curve`（`materialcraft_core::Curve`）→ `blur` → `normal`（高度→切线法线）→ `gradient_map`（`Gradient` 调色板）→ `hsl` → `emboss`（albedo + 高度浮雕）→ `blend`（`materialcraft_nodes::ops::BLEND_MODES` 模式 + opacity，foreground=浮雕图 over background=渐变底色）→ `sharpen`，每个节点可在 UI 开关旁路；`craft_texture::Image` 作为图像缓冲。
+  - `mc_catalog` 返回 `materialcraft_nodes::catalog()` 的节点总数与链上节点的 label/description/inputs/params，以及上游 `BLEND_MODES` 菜单。
+  - lit 视图由 bridge 的 GGX Cook-Torrance 着色循环对上游 `normal`/`gradient_map` 输出逐 texel 计算（bridge 侧光照，bridge 侧 AO 为高度 5×5 模糊差），通道视图直接输出上游节点结果（albedo/normal/height/roughness/metallic/ao）。
+
+### 各 App 的 ArkUI 工作台
+
+- **AniCraft**（`apps/anicraft/.../Index.ets`）：16:9 Canvas 绘制 Rust 求值出的 DisplayList（折线 + 纯色/线性/径向渐变填充 + 描边）；帧 Slider + Play/Pause（`setInterval` 定时推进帧并每帧重新调用 `ac_scene`）+ Frame 0/Last；场景切换（Bounce demo / Arm rig / Interactive movie / Keyframe lab）；**缓动曲线编辑器**：独立 Canvas 画 `Easing::apply` 采样曲线与当前帧进度点，31 个上游命名预设 chips（Linear、QuadIn/Out/InOut、Back、Elastic…）+ 自定义 Cubic-Bezier 四滑块；**Keyframe lab**：K0..Kn chips 选择关键帧、`Add key @ frame` / `Delete key` 按钮、关键帧 frame 与 x/y/rotation/scaleX/scaleY Slider（每次改动都重新构造上游 Document 并求值）、球半径 Slider；图层/关键帧范围/DisplayList 条数读出。
+- **TextureCraft**（`apps/texturecraft/.../Index.ets`）：336×336 Canvas 显示 42×42 Rust 像素预览（`fillRect` 逐格）；查看通道 chips（lit / albedo / normal / height / roughness / metallic / ao）；pattern（clouds/marble/wood/rings/cells/terrain）× noise base（7 种）；18 个上游 BlendMode chips；5 个调色板 chips；12 个 `CurvePreset` chips；Sliders：scale/frequency、octaves、seed、blend amount、balance、contrast、invert、normal intensity、roughness、metallic、sun azimuth、sun elevation、sun intensity、sky；**在 Canvas 上触摸/拖动即移动太阳方向**（x→azimuth，y→elevation）并重新由 `StylizedShading::shade` 着色；读出 height min/max/mean、normal peak 与实际使用的 pattern/noise/blend/curve/palette/view。
+- **MaterialCraft**（`apps/materialcraft/.../Index.ets`）：336×336 Canvas 显示 48×48 预览；节点链 chips（Levels、Curve、Blur、Normal、Gradient map、HSL、Emboss、Blend、Sharpen）点击开关对应上游节点 cook；通道视图 chips（lit/albedo/normal/height/roughness/metallic/ao）；6 种源高度 pattern、5 个 gradient-map 调色板、16 个 `BLEND_MODES` 模式 chips；Sliders：frequency、warp、seed、contrast、mid、blur、sharpen、normal intensity、hue、saturation、lightness、emboss、emboss angle、blend opacity、roughness、metallic、light azimuth/elevation、sun、sky；**在 Canvas 上触摸/拖动移动光源**重算 GGX 预览；读出节点 cook 链（实际执行的节点 label 顺序）、texel 尺寸、height 范围、roughness/metallic 与上游节点定义总数。
+
+### 已知限制
+
+- **未在真机 / 模拟器上安装运行**，ArkUI 页面只通过 hvigor 的 ArkTS 编译器检查，未做视觉验证；`.hap` 仅做签名与静态校验（`verify-app` + `unzip` + `readelf` + `nm` + `SHA256SUMS`/API digest 比对）。
+- 使用**公开 OpenHarmony debug 签名材料**（`signing/`），与前三批相同；华为商用 HarmonyOS NEXT 正式版需替换为自有证书重签。
+- 上游 **egui/eframe 桌面 UI 未移植**；下列 crate 未编译：
+  - AniCraft：只编译 `anicraft-doc`/`geom`/`actions`/`audio` 及其依赖；未编译 `anicraft-engine`（命令/撤销/文件格式）、`render`、`xfl`/`fla`/`svg`/`xml` 导入器、`text`、`plugins`、`gpu`、`guide`、`flamedia`、`cli`。Canvas 由 ArkTS 按 DisplayList 折线重绘（渐变按上游 stop 近似），位图填充项被跳过；编辑仅限 bridge 用上游类型构建的 Keyframe lab，不含完整命令/撤销引擎。`anicraft-doc` 体积较大（约 21 MB `.hap`）是上游 image/audio codec 传递依赖所致。
+  - TextureCraft：未编译 `texturecraft-paint`（笔刷引擎）、`bake`、`compose`、`render`（wgpu）、`engine`、`formats`、`geom`、`automation`、`ui-egui`。程序化高度源 field 在 bridge 内生成，其余高度整形/混合/渐变/曲线/法线/着色均调用上游 crate；AO/曲率是 bridge 近似；预览为 42×42 降采样（非全分辨率纹理导出），不含笔刷绘制/烘焙/导出。
+  - MaterialCraft：未编译 `materialcraft-eval`（图求值/缓存）、`formats`、`engine`、`render`（wgpu）、`automation`、`geom`。未使用 `Graph`/`Package` 图模型，而是通过公开的 `CookContext` 直接调用上游 `NodeDefinition::cook`；源高度 pattern 在 bridge 内生成，lit 视图的 GGX 光照循环在 bridge 内（基于上游 normal/albedo map），无图编辑器/烘焙/导出格式。
+- 本轮为 batch 4 在 workflow 中新增了 `HOST_TEST` 表并**实际在 CI runner（x86_64）上运行 `cargo test`**（AniCraft 6 项、TextureCraft 5 项、MaterialCraft 5 项全部通过），通过后才进入 `aarch64-unknown-linux-ohos` 交叉构建；前 1–3a 批未受影响、未被重新构建。
+- `scripts/vendor_crates.py` 修复了 workspace 继承依赖的 features 合并 bug（例如 `serde = { workspace = true, features = ["rc"] }` 现在会生成 `features = ["derive", "rc"]`），这是 AniCraft 上游 `anicraft-doc`/`anicraft-actions` 能编译通过的必要修复；对已有 1–3a 批无行为变化（它们不走 batch 4 的 vendoring 路径时特性合并结果相同或原本不需要该 extra features）。
+- `scripts/ci_vendor.py` 为 3 个新 app 增加 `commit` 字段（按 commit SHA 下载 tarball），并保留旧 tag 路径给 3a 批；workflow `app_filter` 新增 `all4`（= `anicraft texturecraft materialcraft`），`all` 与 `all3a` 语义保持不变，逗号列表可直接包含新 app id。
+- 上游 AniCraft 声明 `edition = "2024"` / `rust-version = "1.95"`；CI runner 的 stable（日志显示 `release: 1.101.0`）可正常编译。未生成/回写 `Cargo.lock`。
+
+### 本地验证记录（2026-12-25）
+
+- **CI**：run `51765463402`（job `160030239481`，`app_filter=anicraft,texturecraft,materialcraft`，`publish=true`），日志确认：
+  - `[anicraft] upstream v0.3.0 -> commit e2e8a68d6791d088553fb295d6820f2eb72015b7`、`[texturecraft] upstream v0.7.4 -> commit a9bcffc905db6ae3d9c421474ac21b5c3d692227`、`[materialcraft] upstream v0.5.0 -> commit c913d46dd0d04061be13b885212dc366e6a89123`（与 `PINNED_COMMIT` 一致才继续）；
+  - vendoring 15 / 2 / 17 个 crate；host `cargo test`：`6 passed` / `5 passed` / `5 passed`；
+  - 三次 `hvigor ... BUILD SUCCESSFUL`、`verify-app success` 并发布 3 个 Release（digest 见上表）。
+- **发布后回下载复核**（`/home/azuma/harmonyos/work/verify-oh-c1/verify.py`，经代理 `curl -C -` 下载到 `/home/azuma/harmonyos/work/verify-oh-c1/<app>/`）：
+  - 本地 `sha256` == `SHA256SUMS.txt` == GitHub API asset `digest` == asset `size`（3/3 一致，数值见上表）；
+  - `hap-sign-tool.jar verify-app`（Java 21）3/3 返回 `verify-app success`（仅 WARN 缺少可选 `outproof` 参数）；
+  - `.hap` 均含 `ets/modules.abc` 与 `libs/arm64-v8a/lib<app>.so`；`readelf -h` 均为 `ELF64` + `AArch64`；
+  - `nm -D --defined-only` 导出符号：`ac_version ac_catalog ac_scene ac_easing ac_free_string`；`tc_version tc_catalog tc_render tc_free_string`；`mc_version mc_catalog mc_render mc_free_string`；
+  - `readelf -d` NEEDED 仅 `libace_napi.z.so`、`libhilog_ndk.z.so`、`libc++_shared.so`、`libc.so`（这三个 app 不需要 `libtime_service_ndk.so`）。
+- **未做**：真机/模拟器安装与运行、ArkUI 页面渲染截图/视觉验证、aarch64 设备上的运行时端到端调用（bridge 逻辑由 host 单测覆盖；`.hap` 为静态与签名校验）。
