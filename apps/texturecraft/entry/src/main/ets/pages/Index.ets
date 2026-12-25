@@ -84,8 +84,8 @@ struct Index {
   @State seed: number = 42;
   @State blendAmount: number = 0.65;
   @State balance: number = 0.5;
-  @State contrast: number = 0.0;
-  @State invert: boolean = false;
+  @State contrastV: number = 0.0;
+  @State invertV: boolean = false;
   @State normalIntensity: number = 12;
   @State roughness: number = 0.5;
   @State metallic: number = 0.0;
@@ -154,7 +154,7 @@ struct Index {
     const curve = this.curves.length > 0 ? this.curves[this.curveIdx % this.curves.length].id : 'Ease';
     return `{"work":96,"preview":42,"noise":"${noise}","pattern":"${pattern}","scale":${this.scaleV.toFixed(2)},` +
       `"octaves":${this.octaves.toFixed(0)},"seed":${this.seed.toFixed(0)},"blend":"${blend}","blend_amount":${this.blendAmount.toFixed(3)},` +
-      `"curve":"${curve}","palette":"${palette}","balance":${this.balance.toFixed(3)},"contrast":${this.contrast.toFixed(3)},"invert":${this.invert},` +
+      `"curve":"${curve}","palette":"${palette}","balance":${this.balance.toFixed(3)},"contrast":${this.contrastV.toFixed(3)},"invert":${this.invertV},` +
       `"normal_intensity":${this.normalIntensity.toFixed(2)},"roughness":${this.roughness.toFixed(3)},"metallic":${this.metallic.toFixed(3)},` +
       `"azimuth":${this.azimuth.toFixed(1)},"elevation":${this.elevation.toFixed(1)},"sun":${this.sun.toFixed(2)},"sky":${this.sky.toFixed(2)},"view":"${view}"}`;
   }
@@ -335,15 +335,15 @@ struct Index {
         }.width('100%')
         Row({ space: 6 }) {
           Text('contrast').fontSize(11).width(86)
-          Slider({ value: this.contrast, min: 0, max: 0.95, step: 0.01 }).layoutWeight(1)
-            .onChange((v: number) => { this.contrast = v; this.render(); })
-          Text(this.contrast.toFixed(2)).fontSize(11).width(40)
+          Slider({ value: this.contrastV, min: 0, max: 0.95, step: 0.01 }).layoutWeight(1)
+            .onChange((v: number) => { this.contrastV = v; this.render(); })
+          Text(this.contrastV.toFixed(2)).fontSize(11).width(40)
         }.width('100%')
         Row({ space: 8 }) {
           Text('invert height (shape_gray)').fontSize(11)
-          Button(this.invert ? 'ON' : 'OFF').fontSize(11).height(26)
-            .backgroundColor(this.invert ? '#0f766e' : '#94a3b8')
-            .onClick(() => { this.invert = !this.invert; this.render(); })
+          Button(this.invertV ? 'ON' : 'OFF').fontSize(11).height(26)
+            .backgroundColor(this.invertV ? '#0f766e' : '#94a3b8')
+            .onClick(() => { this.invertV = !this.invertV; this.render(); })
         }.width('100%')
 
         Text('Material & light (HeightToNormal + StylizedShading::shade)').fontSize(13).fontWeight(FontWeight.Medium).width('100%')

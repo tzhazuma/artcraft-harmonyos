@@ -103,9 +103,9 @@ struct Index {
   @State frequency: number = 4;
   @State warp: number = 0.3;
   @State seed: number = 7;
-  @State contrast: number = 0.55;
+  @State contrastV: number = 0.55;
   @State mid: number = 0.5;
-  @State blur: number = 1.5;
+  @State blurV: number = 1.5;
   @State normalIntensity: number = 2.5;
   @State hue: number = 0.5;
   @State saturation: number = 0.55;
@@ -189,8 +189,8 @@ struct Index {
     const gradient = this.cur(this.gradients, this.gradientIdx, 'copper');
     const view = this.cur(this.views, this.viewIdx, 'lit');
     return `{"size":96,"preview":48,"pattern":"${pattern}","frequency":${this.frequency.toFixed(2)},"warp":${this.warp.toFixed(3)},` +
-      `"seed":${this.seed.toFixed(0)},"nodes":${this.nodesJson()},"contrast":${this.contrast.toFixed(3)},"mid":${this.mid.toFixed(3)},` +
-      `"blur":${this.blur.toFixed(2)},"normal_intensity":${this.normalIntensity.toFixed(2)},"gradient":"${gradient}",` +
+      `"seed":${this.seed.toFixed(0)},"nodes":${this.nodesJson()},"contrast":${this.contrastV.toFixed(3)},"mid":${this.mid.toFixed(3)},` +
+      `"blur":${this.blurV.toFixed(2)},"normal_intensity":${this.normalIntensity.toFixed(2)},"gradient":"${gradient}",` +
       `"hue":${this.hue.toFixed(3)},"saturation":${this.saturation.toFixed(3)},"lightness":${this.lightness.toFixed(3)},` +
       `"emboss":${this.emboss.toFixed(2)},"emboss_angle":${this.embossAngle.toFixed(3)},"blend_opacity":${this.blendOpacity.toFixed(3)},` +
       `"blend_mode":${this.blendIdx.toFixed(0)},"sharpen":${this.sharpen.toFixed(2)},"roughness":${this.roughness.toFixed(3)},` +
@@ -374,9 +374,9 @@ struct Index {
         Text('Levels / Curve / Blur nodes').fontSize(13).fontWeight(FontWeight.Medium).width('100%')
         Row({ space: 6 }) {
           Text('contrast').fontSize(11).width(86)
-          Slider({ value: this.contrast, min: 0.02, max: 1, step: 0.01 }).layoutWeight(1)
-            .onChange((v: number) => { this.contrast = v; this.render(); })
-          Text(this.contrast.toFixed(2)).fontSize(11).width(40)
+          Slider({ value: this.contrastV, min: 0.02, max: 1, step: 0.01 }).layoutWeight(1)
+            .onChange((v: number) => { this.contrastV = v; this.render(); })
+          Text(this.contrastV.toFixed(2)).fontSize(11).width(40)
         }.width('100%')
         Row({ space: 6 }) {
           Text('mid').fontSize(11).width(86)
@@ -386,9 +386,9 @@ struct Index {
         }.width('100%')
         Row({ space: 6 }) {
           Text('blur').fontSize(11).width(86)
-          Slider({ value: this.blur, min: 0, max: 16, step: 0.1 }).layoutWeight(1)
-            .onChange((v: number) => { this.blur = v; this.render(); })
-          Text(this.blur.toFixed(1)).fontSize(11).width(40)
+          Slider({ value: this.blurV, min: 0, max: 16, step: 0.1 }).layoutWeight(1)
+            .onChange((v: number) => { this.blurV = v; this.render(); })
+          Text(this.blurV.toFixed(1)).fontSize(11).width(40)
         }.width('100%')
         Row({ space: 6 }) {
           Text('sharpen').fontSize(11).width(86)
