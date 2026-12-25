@@ -73,7 +73,7 @@ fn stops_json(stops: &[GradientStop], ct: &anicraft_doc::ColorTransform) -> Json
     let mut out = Vec::new();
     for s in stops {
         let c = ct.apply(s.color);
-        out.push(json!([s.offset.clamp(0.0, 1.0), hex6(c), r1(c.a)]));
+        out.push(json!({"o": s.offset.clamp(0.0, 1.0), "c": hex6(c), "a": r1(c.a)}));
     }
     Json::Array(out)
 }
@@ -140,11 +140,9 @@ fn scene_json(doc: &Document, doc_name: &str, frame: u32, extra: Json) -> Json {
                             o.insert("alpha".into(), json!(r1((a as f32) * alpha_mul)));
                         } else if let Some(arr) = o.get_mut("stops").and_then(|s| s.as_array_mut()) {
                             for s in arr.iter_mut() {
-                                if let Some(sa) = s.as_array_mut() {
-                                    if sa.len() >= 3 {
-                                        if let Some(a) = sa[2].as_f64() {
-                                            sa[2] = json!(r1((a as f32) * alpha_mul));
-                                        }
+                                if let Some(so) = s.as_object_mut() {
+                                    if let Some(a) = so.get("a").and_then(|x| x.as_f64()) {
+                                        so.insert("a".into(), json!(r1((a as f32) * alpha_mul)));
                                     }
                                 }
                             }
