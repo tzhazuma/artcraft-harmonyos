@@ -251,7 +251,7 @@ struct Index {
         this.frame = this.frameCount - 1;
       }
       this.hasResult = true;
-      this.infoLine = `${r.doc} · frame ${r.frame}/${r.frameCount - 1} @ ${r.fps} fps · stage ${r.stage.w}×${r.stage.h} · ${r.items.length} display items` +
+      this.infoLine = `${r.doc} · frame ${r.frame}/${r.frame_count - 1} @ ${r.fps} fps · stage ${r.stage.w}×${r.stage.h} · ${r.items.length} display items` +
         (r.left_out ? ' · LEFT OUT (work budget)' : '');
       const ls: string[] = [];
       for (let i = 0; i < r.layers.length; i++) {
@@ -442,7 +442,7 @@ struct Index {
       return;
     }
     this.playing = true;
-    const delay = this.frameCount > 0 ? Math.max(16, Math.round(1000 / (48)) ) : 33;
+    const delay = 42;
     this.timerId = setInterval(() => {
       this.tick();
     }, delay);
