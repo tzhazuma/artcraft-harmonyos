@@ -1,0 +1,10 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "materialcraft-ohos",
+  "version": "0.5.0",
+  "description": "MaterialCraft on OpenHarmony (ArkUI + upstream materialcraft Rust core)",
+  "main": "",
+  "author": "tzhazuma",
+  "license": "Apache-2.0",
+  "dependencies": {}
+}

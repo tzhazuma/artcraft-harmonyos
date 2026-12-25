@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "AniCraft module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "AniCraft timeline & easing workbench"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "AniCraft"
+    }
+  ]
+}

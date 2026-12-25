@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "MaterialCraft module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "MaterialCraft node material workbench"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "MaterialCraft"
+    }
+  ]
+}

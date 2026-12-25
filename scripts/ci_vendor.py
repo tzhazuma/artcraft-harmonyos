@@ -45,6 +45,36 @@ APPS = {
         "crates": "color,geom",
         "extra": [(CRAFT_LIBS, "4b2db88329881496f2c1311ec43f22f86d582008")],
     },
+    "anicraft": {
+        "owner": "storytold",
+        "repo": "anicraft",
+        "tag": "v0.3.0",
+        "commit": "e2e8a68d6791d088553fb295d6820f2eb72015b7",
+        "crates": "geom,doc,actions,audio",
+        "extra": [
+            (CRAFT_LIBS, "de97c35f2b2af01c62371647e57a6affeab456fd"),
+            (CRAFT_LIBS, "f0f4758c01581d79577b9bf5046c06f4e77b1f18"),
+            (CRAFT_LIBS, "e2bf53f2bdba4828e21097774a568ed9c74b0004"),
+        ],
+    },
+    "texturecraft": {
+        "owner": "storytold",
+        "repo": "texturecraft",
+        "tag": "v0.7.4",
+        "commit": "a9bcffc905db6ae3d9c421474ac21b5c3d692227",
+        "crates": "texel,core",
+        "extra": [],
+    },
+    "materialcraft": {
+        "owner": "storytold",
+        "repo": "materialcraft",
+        "tag": "v0.5.0",
+        "commit": "c913d46dd0d04061be13b885212dc366e6a89123",
+        "crates": "core,nodes",
+        "extra": [
+            (CRAFT_LIBS, "b8c299587211efa43d6dc7891924670b997d75ed"),
+        ],
+    },
 }
 
 
@@ -97,11 +127,13 @@ def main():
     work = Path(a.work)
     work.mkdir(parents=True, exist_ok=True)
     up = work / a.app
-    fetch_tarball(
-        f"https://codeload.github.com/{cfg['owner']}/{cfg['repo']}/tar.gz/refs/tags/{cfg['tag']}",
-        work / f"{a.app}-{cfg['tag']}.tar.gz",
-        up,
-    )
+    if cfg.get("commit"):
+        tarball_url = f"https://codeload.github.com/{cfg['owner']}/{cfg['repo']}/tar.gz/{cfg['commit']}"
+        tar_name = f"{a.app}-{cfg['commit'][:12]}.tar.gz"
+    else:
+        tarball_url = f"https://codeload.github.com/{cfg['owner']}/{cfg['repo']}/tar.gz/refs/tags/{cfg['tag']}"
+        tar_name = f"{a.app}-{cfg['tag']}.tar.gz"
+    fetch_tarball(tarball_url, work / tar_name, up)
 
     cmd = [
         sys.executable,
@@ -124,7 +156,7 @@ def main():
     # Write a small provenance stamp next to the vendor dir
     stamp = Path(a.out).parent / "vendor-source.txt"
     stamp.write_text(
-        f"app={a.app}\nupstream=https://github.com/{cfg['owner']}/{cfg['repo']}\ntag={cfg['tag']}\ncrates={cfg['crates']}\n"
+        f"app={a.app}\nupstream=https://github.com/{cfg['owner']}/{cfg['repo']}\ntag={cfg['tag']}\ncommit={cfg.get('commit', '')}\ncrates={cfg['crates']}\n"
         + "".join(f"extra={u}@{r}\n" for u, r in cfg["extra"])
     )
     print(f"[ci_vendor] {a.app}: vendored into {a.out}", flush=True)

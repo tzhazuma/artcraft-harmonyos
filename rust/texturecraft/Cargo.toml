@@ -1,0 +1,17 @@
+[package]
+name = "texturecraft-ohos-bridge"
+version = "0.7.4"
+edition = "2021"
+publish = false
+description = "C ABI bridge exposing upstream TextureCraft texel noise, blend and stylized shading crates to the OpenHarmony NAPI shell"
+
+[lib]
+name = "texturecraft_ohos_bridge"
+crate-type = ["staticlib", "rlib"]
+
+[workspace]
+
+[dependencies]
+texturecraft-texel = { path = "vendor/texel" }
+texturecraft-core = { path = "vendor/core" }
+serde_json = "1"

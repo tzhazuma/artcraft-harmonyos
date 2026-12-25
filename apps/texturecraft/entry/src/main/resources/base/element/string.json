@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "TextureCraft module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "TextureCraft procedural texture workbench"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "TextureCraft"
+    }
+  ]
+}

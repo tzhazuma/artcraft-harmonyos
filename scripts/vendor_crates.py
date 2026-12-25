@@ -124,15 +124,16 @@ class Vendorer:
                 base = {"version": base}
             base = dict(base)
             extra = {k: v for k, v in spec.items() if k != "workspace"}
+            merged = None
             if "features" in base and "features" in extra:
                 merged = list(base["features"])
                 for f in extra["features"]:
                     if f not in merged:
                         merged.append(f)
-                extra = dict(extra)
-                extra["features"] = merged
             base.update({k: v for k, v in extra.items() if k != "features"})
-            if "features" in extra and "features" not in base:
+            if merged is not None:
+                base["features"] = merged
+            elif "features" in extra and "features" not in base:
                 base["features"] = extra["features"]
         else:
             base = dict(spec) if isinstance(spec, dict) else {"version": spec}
