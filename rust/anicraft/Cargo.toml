@@ -3,7 +3,7 @@ name = "anicraft-ohos-bridge"
 version = "0.3.0"
 edition = "2021"
 publish = false
-description = "C ABI bridge exposing upstream AniCraft document/timeline/easing crates to the OpenHarmony NAPI shell"
+description = "C ABI bridge exposing upstream AniCraft document/timeline/easing/GPU/audio crates to the OpenHarmony NAPI shell"
 
 [lib]
 name = "anicraft_ohos_bridge"
@@ -15,4 +15,7 @@ crate-type = ["staticlib", "rlib"]
 anicraft-doc = { path = "vendor/doc" }
 anicraft-geom = { path = "vendor/geom" }
 anicraft-actions = { path = "vendor/actions" }
+anicraft-audio = { path = "vendor/audio" }
+anicraft-gpu = { path = "vendor/gpu" }
+anicraft-render = { path = "vendor/render" }
 serde_json = "1"

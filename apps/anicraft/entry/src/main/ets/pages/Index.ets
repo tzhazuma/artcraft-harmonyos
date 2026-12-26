@@ -1,4 +1,5 @@
 import core from 'libanicraft.so';
+import image from '@ohos.multimedia.image';
 
 interface VersionInfo {
   ok: boolean;
@@ -126,6 +127,83 @@ interface KeyPose {
   sy: number;
 }
 
+interface GpuMetaOut {
+  ok: boolean;
+  error?: string;
+  renderer?: string;
+  adapter?: string;
+  adapter_note?: string;
+  shared_device?: boolean;
+  doc?: string;
+  frame?: number;
+  width?: number;
+  height?: number;
+  scale?: number;
+  entries?: number;
+  pieces?: number;
+  gpu_binned?: boolean;
+  items?: number;
+  drawn?: number;
+  culled?: number;
+  edges?: number;
+  pixels_touched?: number;
+  timings_ms?: number;
+  pixel_bytes?: number;
+  upstream?: string;
+}
+
+interface GpuResult {
+  meta: string;
+  pixels: ArrayBuffer;
+  width: number;
+  height: number;
+}
+
+interface AudioOut {
+  ok: boolean;
+  error?: string;
+  doc?: string;
+  sample_rate?: number;
+  channels?: number;
+  frames?: number;
+  seconds?: number;
+  pcm_bytes?: number;
+  voices?: number;
+  beats?: number;
+  peak?: number;
+  rms?: number;
+  state?: string;
+  ohaudio_code?: number;
+  ohaudio_pcm_code?: number;
+  ohaudio_error?: string;
+  platform?: string;
+  upstream?: string;
+}
+
+interface AudioStatusOut {
+  ok: boolean;
+  error?: string;
+  state?: string;
+  code?: number;
+  platform?: string;
+  frames_played?: number;
+  seconds_played?: number;
+  callbacks?: number;
+  underflows?: number;
+  ohaudio_error?: string;
+  loaded?: boolean;
+  sample_rate?: number;
+  channels?: number;
+  loaded_seconds?: number;
+  pcm_bytes?: number;
+  loop?: boolean;
+  peak?: number;
+  rms?: number;
+  voices?: number;
+  action?: string;
+  action_code?: number;
+}
+
 @Entry
 @Component
 struct Index {
@@ -150,10 +228,17 @@ struct Index {
   @State keyIdx: number = 0;
   @State radius: number = 42;
   @State hasResult: boolean = false;
+  @State gpuMode: boolean = true;
+  @State gpuReady: boolean = false;
+  @State gpuLine: string = 'GPU (anicraft-gpu / wgpu 30): not rendered yet';
+  @State audioOn: boolean = false;
+  @State audioLine: string = 'Audio (OHAudio): stopped';
+  @State audioStatusLine: string = '';
 
   private items: ItemOut[] = [];
   private layers: LayerOut[] = [];
   private stage: StageOut = { w: 1280, h: 720, background: '#ffffff' };
+  private pixelMap: image.PixelMap | null = null;
   private canvasReady: boolean = false;
   private curveReady: boolean = false;
   private timerId: number = -1;
@@ -192,6 +277,11 @@ struct Index {
 
   aboutToDisappear(): void {
     this.stopPlay();
+    try {
+      core.audioStop();
+    } catch (e) {
+      // ignore shutdown errors
+    }
   }
 
   easingJson(): string {
@@ -264,10 +354,53 @@ struct Index {
       }
       this.layerLine = 'layers (top→bottom): ' + ls.join('  ');
       this.status = `anicraft_doc::evaluate -> DisplayList · anicraft_geom::Path::flatten (${r.doc})`;
-      this.drawScene();
       this.drawCurve();
+      if (this.gpuMode) {
+        this.renderGpu();
+      } else {
+        this.gpuReady = false;
+        this.pixelMap = null;
+        this.gpuLine = 'GPU off — CPU vector DisplayList (anicraft_doc::evaluate + anicraft_geom::Path::flatten)';
+        this.drawScene();
+      }
     } catch (e) {
       this.status = 'NAPI scene failed';
+    }
+  }
+
+  renderGpu(): void {
+    try {
+      const res = core.gpuRender(this.sceneJson()) as GpuResult;
+      const meta = JSON.parse(res.meta) as GpuMetaOut;
+      if (!meta.ok || res.width <= 0 || res.height <= 0) {
+        this.gpuReady = false;
+        this.pixelMap = null;
+        const why = meta.error !== undefined ? meta.error : 'unknown GPU error';
+        this.gpuLine = 'GPU unavailable → CPU vector fallback: ' + why;
+        this.drawScene();
+        return;
+      }
+      const opts: image.InitializationOptions = {
+        size: { width: res.width, height: res.height },
+        pixelFormat: image.PixelMapFormat.RGBA_8888,
+        editable: false,
+        alphaType: image.AlphaType.PREMUL
+      };
+      this.pixelMap = image.createPixelMapSync(res.pixels, opts);
+      this.gpuReady = true;
+      const tm = meta.timings_ms !== undefined ? meta.timings_ms.toFixed(2) : '?';
+      const ad = meta.adapter !== undefined ? meta.adapter : 'wgpu adapter';
+      const first = meta.items !== undefined ? meta.items : 0;
+      const edges = meta.entries !== undefined ? meta.entries : 0;
+      const pieces = meta.pieces !== undefined ? meta.pieces : 0;
+      const binMode = meta.gpu_binned === true ? 'GPU' : 'CPU';
+      this.gpuLine = `GPU wgpu · ${meta.width}×${meta.height} · ${ad} · ${first} items · ${edges} entries / ${pieces} pieces · bin:${binMode} · ${tm} ms`;
+      this.drawScene();
+    } catch (e) {
+      this.gpuReady = false;
+      this.pixelMap = null;
+      this.gpuLine = 'GPU NAPI/PixelMap call failed → CPU vector fallback';
+      this.drawScene();
     }
   }
 
@@ -293,6 +426,10 @@ struct Index {
       const s = Math.min(this.cw / Math.max(1, st.w), this.chh / Math.max(1, st.h));
       const ox = (this.cw - st.w * s) * 0.5;
       const oy = (this.chh - st.h * s) * 0.5;
+      if (this.gpuMode && this.gpuReady && this.pixelMap !== null) {
+        this.ctx.drawImage(this.pixelMap, ox, oy, st.w * s, st.h * s);
+        return;
+      }
       for (let i = 0; i < this.items.length; i++) {
         const it = this.items[i];
         if (it.polys.length === 0) {
@@ -435,6 +572,84 @@ struct Index {
   tick(): void {
     this.frame = this.frameCount > 0 ? (this.frame + 1) % this.frameCount : 0;
     this.render();
+    if (this.audioOn) {
+      this.audioQuery();
+    }
+  }
+
+  audioPlay(): void {
+    try {
+      const r = JSON.parse(core.audioPlay(this.sceneJson()) as string) as AudioOut;
+      if (!r.ok) {
+        this.audioOn = false;
+        const why = r.error !== undefined ? r.error : ('OHAudio code ' + (r.ohaudio_code !== undefined ? r.ohaudio_code : -1));
+        this.audioLine = 'Audio failed: ' + why;
+        this.audioStatusLine = `state=${r.state !== undefined ? r.state : '?'} ohaudio_code=${r.ohaudio_code !== undefined ? r.ohaudio_code : '?'} platform=${r.platform !== undefined ? r.platform : '?'}`;
+        return;
+      }
+      this.audioOn = true;
+      const sr = r.sample_rate !== undefined ? r.sample_rate : 48000;
+      const ch = r.channels !== undefined ? r.channels : 2;
+      const sec = r.seconds !== undefined ? r.seconds : 0;
+      const peak = r.peak !== undefined ? r.peak : 0;
+      const rms = r.rms !== undefined ? r.rms : 0;
+      const voices = r.voices !== undefined ? r.voices : 0;
+      this.audioLine = `OHAudio playing · ${sr} Hz ${ch}ch S16LE loop ${sec.toFixed(2)} s · ${voices} voices · peak ${peak.toFixed(3)} rms ${rms.toFixed(3)}`;
+      this.audioStatusLine = `OHAudio state=${r.state !== undefined ? r.state : '?'} · platform=${r.platform !== undefined ? r.platform : '?'} · pcm=${r.pcm_bytes !== undefined ? r.pcm_bytes : 0} bytes`;
+      this.audioQuery();
+    } catch (e) {
+      this.audioOn = false;
+      this.audioLine = 'audioPlay NAPI call failed';
+    }
+  }
+
+  audioPause(): void {
+    try {
+      const r = JSON.parse(core.audioPause() as string) as AudioStatusOut;
+      this.audioOn = false;
+      this.audioLine = r.ok ? 'OHAudio paused' : ('OHAudio pause failed: ' + (r.ohaudio_error !== undefined ? r.ohaudio_error : 'code ' + r.action_code));
+      this.audioStatusLine = `state=${r.state !== undefined ? r.state : '?'} · callbacks=${r.callbacks !== undefined ? r.callbacks : 0} · frames=${r.frames_played !== undefined ? r.frames_played : 0}`;
+    } catch (e) {
+      this.audioLine = 'audioPause NAPI call failed';
+    }
+  }
+
+  audioResume(): void {
+    try {
+      const r = JSON.parse(core.audioResume() as string) as AudioStatusOut;
+      this.audioOn = r.ok;
+      this.audioLine = r.ok ? 'OHAudio resumed (OH_AudioRenderer_Start)' : ('OHAudio resume failed: ' + (r.ohaudio_error !== undefined ? r.ohaudio_error : 'code ' + r.action_code));
+      this.audioStatusLine = `state=${r.state !== undefined ? r.state : '?'} · callbacks=${r.callbacks !== undefined ? r.callbacks : 0} · frames=${r.frames_played !== undefined ? r.frames_played : 0}`;
+    } catch (e) {
+      this.audioLine = 'audioResume NAPI call failed';
+    }
+  }
+
+  audioStop(): void {
+    try {
+      const r = JSON.parse(core.audioStop() as string) as AudioStatusOut;
+      this.audioOn = false;
+      this.audioLine = 'OHAudio stopped (renderer released)';
+      this.audioStatusLine = `state=${r.state !== undefined ? r.state : '?'} · total callbacks=${r.callbacks !== undefined ? r.callbacks : 0}`;
+    } catch (e) {
+      this.audioLine = 'audioStop NAPI call failed';
+    }
+  }
+
+  audioQuery(): void {
+    try {
+      const s = JSON.parse(core.audioStatus() as string) as AudioStatusOut;
+      const state = s.state !== undefined ? s.state : '?';
+      const frames = s.frames_played !== undefined ? s.frames_played : 0;
+      const sec = s.seconds_played !== undefined ? s.seconds_played : 0;
+      const cbs = s.callbacks !== undefined ? s.callbacks : 0;
+      const uf = s.underflows !== undefined ? s.underflows : 0;
+      const pcm = s.pcm_bytes !== undefined ? s.pcm_bytes : 0;
+      const err = s.ohaudio_error !== undefined && s.ohaudio_error.length > 0 ? (' · err=' + s.ohaudio_error) : '';
+      this.audioStatusLine = `OHAudio ${state} · played ${frames} frames (${sec.toFixed(2)} s) · callbacks ${cbs} · underflows ${uf} · pcm ${pcm} bytes${err}`;
+    } catch (e) {
+      this.audioStatusLine = 'audioStatus NAPI call failed';
+    }
   }
 
   startPlay(): void {
@@ -567,6 +782,18 @@ struct Index {
         }
         Text(this.status).fontSize(11).fontColor('#1d4ed8').width('100%')
 
+        // ------- GPU stage (upstream anicraft-gpu / wgpu 30 headless render) -------
+        Row({ space: 8 }) {
+          Button('GPU wgpu').fontSize(12).height(30)
+            .backgroundColor(this.gpuMode ? '#7c3aed' : '#94a3b8').fontColor('#ffffff')
+            .onClick(() => { this.gpuMode = true; this.render(); })
+          Button('CPU 对照').fontSize(12).height(30)
+            .backgroundColor(!this.gpuMode ? '#0f766e' : '#94a3b8').fontColor('#ffffff')
+            .onClick(() => { this.gpuMode = false; this.pixelMap = null; this.gpuReady = false; this.render(); })
+          Text(this.gpuReady ? 'wgpu frame -> PixelMap' : (this.gpuMode ? 'GPU pending/fallback' : 'CPU DisplayList')).fontSize(10).fontColor('#475569')
+        }.width('100%')
+        Text(this.gpuLine).fontSize(10).fontColor(this.gpuReady ? '#6d28d9' : '#b45309').width('100%')
+
         Row({ space: 8 }) {
           Button(this.playing ? 'Pause' : 'Play').fontSize(12).height(30)
             .backgroundColor(this.playing ? '#dc2626' : '#2563eb').fontColor('#ffffff')
@@ -594,6 +821,28 @@ struct Index {
             })
           Text(this.frame.toFixed(0)).fontSize(11).width(36)
         }.width('100%')
+
+        // ------- real speaker output: OHAudio NDK + upstream anicraft-audio mix -------
+        Text('Audio output — NDK OHAudio (libohaudio.so) + upstream anicraft-audio mix').fontSize(13).fontWeight(FontWeight.Medium).width('100%')
+        Flex({ wrap: FlexWrap.Wrap }) {
+          Button(this.audioOn ? '重新播放声音' : '播放声音 (OHAudio)').fontSize(11).height(28).margin({ right: 6, bottom: 4 })
+            .backgroundColor('#059669').fontColor('#ffffff')
+            .onClick(() => { this.audioPlay(); })
+          Button('暂停').fontSize(11).height(28).margin({ right: 6, bottom: 4 })
+            .backgroundColor('#d97706').fontColor('#ffffff')
+            .onClick(() => { this.audioPause(); })
+          Button('继续').fontSize(11).height(28).margin({ right: 6, bottom: 4 })
+            .backgroundColor('#2563eb').fontColor('#ffffff')
+            .onClick(() => { this.audioResume(); })
+          Button('停止').fontSize(11).height(28).margin({ right: 6, bottom: 4 })
+            .backgroundColor('#dc2626').fontColor('#ffffff')
+            .onClick(() => { this.audioStop(); })
+          Button('刷新音频状态').fontSize(11).height(28).margin({ right: 6, bottom: 4 })
+            .backgroundColor('#64748b').fontColor('#ffffff')
+            .onClick(() => { this.audioQuery(); })
+        }.width('100%')
+        Text(this.audioLine).fontSize(10).fontColor('#0f766e').width('100%')
+        Text(this.audioStatusLine).fontSize(10).fontColor('#475569').width('100%')
 
         // ------- document / scenario chips -------
         Text('Document (upstream sample docs + editable keyframe lab)').fontSize(13).fontWeight(FontWeight.Medium).width('100%')
@@ -753,7 +1002,7 @@ struct Index {
           }.width('100%')
         }
 
-        Text('Limit: the ArkUI page drives upstream anicraft-doc (sample docs, keyframe/tween evaluation, easing apply) and anicraft-geom; the egui desktop UI, importers and exporter are not part of this port. Not yet run on a physical HarmonyOS device.')
+        Text('Limit: the ArkUI page drives upstream anicraft-doc (sample docs, keyframe/tween evaluation, easing apply), anicraft-geom, the headless anicraft-gpu wgpu 30 stage renderer (offscreen texture readback -> PixelMap, CPU vector path kept as comparison) and anicraft-audio + NDK OHAudio speaker output; the egui desktop UI, importers and exporter are not part of this port. GPU adapter creation and OHAudio playback are verified only by cross-compilation/link and host tests of the CPU logic, not yet run on a physical HarmonyOS device.')
           .fontSize(10).fontColor('#6b7280').width('100%')
       }
       .padding(16)

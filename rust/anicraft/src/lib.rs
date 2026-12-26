@@ -20,12 +20,15 @@ use anicraft_doc::{
 use anicraft_geom::{Affine, Decomposed, Path, Vec2};
 use serde_json::{json, Value as Json};
 
+pub mod audio;
+pub mod gpu;
+
 pub const UPSTREAM_TAG: &str = "v0.3.0";
 pub const UPSTREAM_COMMIT: &str = "e2e8a68d6791d088553fb295d6820f2eb72015b7";
 
-const CRATES: &[&str] = &["anicraft-doc", "anicraft-geom", "anicraft-actions", "anicraft-audio"];
+const CRATES: &[&str] = &["anicraft-doc", "anicraft-geom", "anicraft-actions", "anicraft-audio", "anicraft-gpu", "anicraft-render"];
 
-fn to_c(s: String) -> *mut c_char {
+pub(crate) fn to_c(s: String) -> *mut c_char {
     match CString::new(s) {
         Ok(c) => c.into_raw(),
         Err(_) => CString::new("{\"ok\":false,\"error\":\"interior NUL\"}")
@@ -34,7 +37,7 @@ fn to_c(s: String) -> *mut c_char {
     }
 }
 
-fn cstr_to_string(p: *const c_char) -> String {
+pub(crate) fn cstr_to_string(p: *const c_char) -> String {
     if p.is_null() {
         return String::new();
     }
@@ -50,11 +53,11 @@ fn r1(v: f32) -> f64 {
     ((v as f64) * 10.0).round() / 10.0
 }
 
-fn arg_f(v: &Json, key: &str, def: f64) -> f64 {
+pub(crate) fn arg_f(v: &Json, key: &str, def: f64) -> f64 {
     v.get(key).and_then(|x| x.as_f64()).unwrap_or(def)
 }
 
-fn arg_s(v: &Json, key: &str, def: &str) -> String {
+pub(crate) fn arg_s(v: &Json, key: &str, def: &str) -> String {
     v.get(key).and_then(|x| x.as_str()).unwrap_or(def).to_string()
 }
 
@@ -293,7 +296,7 @@ fn cp(offset: f32, hex: u32) -> GradientStop {
     GradientStop { offset, color: Rgba::hex(hex) }
 }
 
-fn build_doc(req: &Json) -> Result<(Document, String), String> {
+pub(crate) fn build_doc(req: &Json) -> Result<(Document, String), String> {
     let id = arg_s(req, "doc", "demo");
     match id.as_str() {
         "demo" => Ok((sample::demo(), "demo".into())),
@@ -320,6 +323,9 @@ fn version_json() -> Json {
         "upstream_commit": UPSTREAM_COMMIT,
         "crates": CRATES,
         "core": "anicraft_doc::evaluate -> DisplayList; anicraft_geom::Path::flatten; anicraft_doc::easing::Easing::apply",
+        "gpu": "anicraft-gpu (wgpu 30 compute tile-binned coverage) headless render-to-texture + readback -> ArkUI PixelMap; ac_gpu_render",
+        "audio": "anicraft-audio mix/Voice/Envelope -> 48 kHz stereo S16LE -> NDK OHAudio OnWriteData callback (libohaudio.so); ac_audio_play/pause/resume/stop/status",
+        "gpu_abi": "ac_gpu_render(input, &pixels, &len, &w, &h), ac_free_bytes",
     })
 }
 

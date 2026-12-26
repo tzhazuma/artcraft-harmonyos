@@ -50,11 +50,13 @@ APPS = {
         "repo": "anicraft",
         "tag": "v0.3.0",
         "commit": "e2e8a68d6791d088553fb295d6820f2eb72015b7",
-        "crates": "geom,doc,actions,audio",
+        "crates": "gpu,geom,doc,actions,audio",
         "extra": [
             (CRAFT_LIBS, "de97c35f2b2af01c62371647e57a6affeab456fd"),
             (CRAFT_LIBS, "f0f4758c01581d79577b9bf5046c06f4e77b1f18"),
             (CRAFT_LIBS, "e2bf53f2bdba4828e21097774a568ed9c74b0004"),
+            (CRAFT_LIBS, "83cb1133dd2bdd0d655ba2300f88863f0f53db0b"),
+            (CRAFT_LIBS, "d20a82481b1f7b1d32c818b19c620338af9755d3"),
         ],
     },
     "texturecraft": {

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       app_filter:
-        description: "Apps to build: all (batch 1+2), all3a (batch 3a), all4 (batch 4: anicraft,texturecraft,materialcraft), or comma separated (gridcraft,cadcraft,soundcraft,wordcraft,photocraft,vectorcraft,lightcraft,solidcraft,filmcraft,effectcraft,designcraft,anicraft,texturecraft,materialcraft)"
+        description: "Apps to build: all (batch 1+2), all3a (batch 3a), all4 (batch 4: anicraft,texturecraft,materialcraft), anicraft-gpu (upgraded AniCraft: wgpu 30 GPU stage + OHAudio), or comma separated (gridcraft,cadcraft,soundcraft,wordcraft,photocraft,vectorcraft,lightcraft,solidcraft,filmcraft,effectcraft,designcraft,anicraft,anicraft-gpu,texturecraft,materialcraft)"
         default: "all"
         type: string
       publish:
@@ -103,6 +103,7 @@ jobs:
             [effectcraft]=org.tzhazuma.artcraft.effectcraft
             [designcraft]=org.tzhazuma.artcraft.designcraft
             [anicraft]=org.tzhazuma.artcraft.anicraft
+            [anicraft-gpu]=org.tzhazuma.artcraft.anicraft
             [texturecraft]=org.tzhazuma.artcraft.texturecraft
             [materialcraft]=org.tzhazuma.artcraft.materialcraft
           )
@@ -119,6 +120,7 @@ jobs:
             [effectcraft]=0.27.0
             [designcraft]=0.23.0
             [anicraft]=0.3.0
+            [anicraft-gpu]=0.3.0
             [texturecraft]=0.7.4
             [materialcraft]=0.5.0
           )
@@ -135,6 +137,7 @@ jobs:
             [effectcraft]=2700
             [designcraft]=2300
             [anicraft]=300
+            [anicraft-gpu]=301
             [texturecraft]=740
             [materialcraft]=500
           )
@@ -151,6 +154,7 @@ jobs:
             [effectcraft]=v0.27.0
             [designcraft]=v0.23.0
             [anicraft]=v0.3.0
+            [anicraft-gpu]=v0.3.0
             [texturecraft]=v0.7.4
             [materialcraft]=v0.5.0
           )
@@ -163,11 +167,13 @@ jobs:
             [vectorcraft]=afcec8a0331eda50a9f2fd5063b6bf8b846bb099
             [lightcraft]=4ddea79fae78d10b3d2b86ac108a26fa9ed01581
             [anicraft]=e2e8a68d6791d088553fb295d6820f2eb72015b7
+            [anicraft-gpu]=e2e8a68d6791d088553fb295d6820f2eb72015b7
             [texturecraft]=a9bcffc905db6ae3d9c421474ac21b5c3d692227
             [materialcraft]=c913d46dd0d04061be13b885212dc366e6a89123
           )
           declare -A PINNED_COMMIT=(
             [anicraft]=e2e8a68d6791d088553fb295d6820f2eb72015b7
+            [anicraft-gpu]=e2e8a68d6791d088553fb295d6820f2eb72015b7
             [texturecraft]=a9bcffc905db6ae3d9c421474ac21b5c3d692227
             [materialcraft]=c913d46dd0d04061be13b885212dc366e6a89123
           )
@@ -177,6 +183,7 @@ jobs:
             [effectcraft]=storytold/effectcraft
             [designcraft]=storytold/designcraft
             [anicraft]=storytold/anicraft
+            [anicraft-gpu]=storytold/anicraft
             [texturecraft]=storytold/texturecraft
             [materialcraft]=storytold/materialcraft
           )
@@ -193,6 +200,7 @@ jobs:
             [effectcraft]="EffectCraft Core 0.27.0"
             [designcraft]="DesignCraft Core 0.23.0"
             [anicraft]="AniCraft Core 0.3.0"
+            [anicraft-gpu]="AniCraft Core 0.3.0 — wgpu 30 GPU stage + OHAudio"
             [texturecraft]="TextureCraft Core 0.7.4"
             [materialcraft]="MaterialCraft Core 0.5.0"
           )
@@ -208,7 +216,8 @@ jobs:
             [filmcraft]="filmcraft-color, filmcraft-geom"
             [effectcraft]="effectcraft-color, effectcraft-geom (craft-libs@a754ce61)"
             [designcraft]="designcraft-color, designcraft-geom (craft-libs@4b2db883)"
-            [anicraft]="anicraft-doc, anicraft-geom, anicraft-actions, anicraft-audio (+ craft-palette@de97c35f, craft-mime/craft-image-codecs@f0f4758c, craft-audio@e2bf53f2)"
+            [anicraft]="anicraft-doc, anicraft-geom, anicraft-actions, anicraft-audio, anicraft-gpu (wgpu 30), anicraft-render (+ craft-palette@de97c35f, craft-mime/craft-image-codecs/craft-html@f0f4758c, craft-audio@e2bf53f2, craft-lottie@83cb1133, craft-svg@d20a8248)"
+            [anicraft-gpu]="anicraft-doc, anicraft-geom, anicraft-actions, anicraft-audio, anicraft-gpu (wgpu 30), anicraft-render (+ craft-palette@de97c35f, craft-mime/craft-image-codecs/craft-html@f0f4758c, craft-audio@e2bf53f2, craft-lottie@83cb1133, craft-svg@d20a8248)"
             [texturecraft]="texturecraft-texel, texturecraft-core"
             [materialcraft]="materialcraft-nodes, materialcraft-core, craft-texture (craft-libs@b8c29958)"
           )
@@ -225,6 +234,7 @@ jobs:
             [effectcraft]=ec_
             [designcraft]=dc_
             [anicraft]=ac_
+            [anicraft-gpu]=ac_
             [texturecraft]=tc_
             [materialcraft]=mc_
           )
@@ -233,15 +243,29 @@ jobs:
             [photocraft]="ArkUI interaction: live Canvas preview drawn from the Rust pixel output, before/after toggle, luma histogram, colour probes, and an editable adjustment pipeline stack with per-op sliders (Brightness/Contrast, Exposure, Levels, Curves, Vibrance incl. measured modern tables, Hue/Saturation, Photo Filter, Black & White, Gradient Map, Posterize, Threshold, Invert) applied sequentially by photocraft_compose::adjust::apply_in / adjust_color on a procedural test photograph."
             [vectorcraft]="ArkUI interaction: interactive Canvas vector editor — 7 shape generators, translate/rotate/scale sliders (kurbo::Affine through PathData::transform), boolean partner shape with cycling op (union/intersect/difference/xor), offset/outline-stroke/simplify effects with join/cap/delta/width/tolerance controls, tap-to-hit-test (PathData::nearest, fill_contains, distance_to_outline), bounds/area/length/anchors readout and SVG path export from BezPath::to_svg."
             [lightcraft]="ArkUI interaction: live Canvas negative-to-positive preview, before/after toggle, luma histogram, 12 film-stock presets, tone-profile / look / white-balance / monochrome overrides, measured vs base-only analysis toggle, neutral-balance toggle, and sliders (exposure, brightness, contrast, temp, tint, saturation, fade, glow, whites, blacks, range, presat) driving lightcraft_film::Converter::convert on a synthetic colour negative measured with measure()."
-            [anicraft]="ArkUI interaction: frame scrubber + play/pause timer driving real anicraft_doc::evaluate(DisplayList) with anicraft_geom::Path::flatten polylines drawn on Canvas (sample::demo, sample::arm parented rig, sample::interactive), editable keyframe lab (add/move/delete keyframes, transform sliders) evaluated by the upstream timeline evaluator, and a live easing-curve graph from Easing::apply (named presets + cubic-Bezier)."
+            [anicraft]="ArkUI interaction: frame scrubber + play/pause timer driving real anicraft_doc::evaluate(DisplayList) with anicraft_geom::Path::flatten polylines drawn on Canvas (sample::demo, sample::arm parented rig, sample::interactive), editable keyframe lab (add/move/delete keyframes, transform sliders) evaluated by the upstream timeline evaluator, and a live easing-curve graph from Easing::apply (named presets + cubic-Bezier). Upgraded build also includes the headless anicraft-gpu (wgpu 30 compute) stage renderer to an offscreen texture + RGBA8 readback displayed as an ArkUI PixelMap ('GPU wgpu' vs 'CPU 对照' toggle), and real speaker output via NDK OHAudio (libohaudio.so) fed by upstream anicraft-audio mix."
+            [anicraft-gpu]="Upgraded AniCraft: real GPU stage rendering through upstream anicraft-gpu (wgpu 30 compute tile-binned coverage, headless render-to-texture + RGBA8 readback into an ArkUI PixelMap, 'GPU wgpu' vs 'CPU 对照' comparison, graceful error text + CPU vector fallback) and real audio output through NDK OHAudio libohaudio.so (OH_AudioStreamBuilder/OH_AudioRenderer OnWriteData callback pulling a 48 kHz stereo S16LE loop mixed by upstream anicraft-audio::mix/Voice/Envelope with 24 kHz mono->48 kHz Hermite resampling). Keep the existing anicraft-v0.3.0-ohos release untouched."
             [texturecraft]="ArkUI interaction: procedural material Canvas preview from Rust pixels (texturecraft_texel::noise perlin/worley/cellular/value/fbm + texturecraft_core blend3/mix3, shape_gray, ramp, CurvePreset, HeightToNormal::normal_for_size and Cook-Torrance StylizedShading::shade); sliders for noise/pattern/scale/octaves/seed/blend/curve/normal intensity/roughness/metallic; touch drag moves the sun to re-shade; channel views lit/albedo/normal/height/roughness/metallic/AO."
             [materialcraft]="ArkUI interaction: node-graph material workbench cooking real materialcraft_nodes CPU node definitions (Levels, Curve, Blur, Normal height-to-normal, Gradient map, HSL, Emboss, Blend, Sharpen) with per-node toggles, pattern/gradient presets, sliders for contrast/blur/normal intensity/HSL/emboss/roughness/metallic, touch drag moves the light for a GGX lit preview, and channel views lit/albedo/normal/height/roughness/metallic/AO."
           )
 
           declare -A HOST_TEST=(
             [anicraft]=1
+            [anicraft-gpu]=1
             [texturecraft]=1
             [materialcraft]=1
+          )
+
+          # An app id can build an existing project directory with its own Release tag / asset
+          # name (used by anicraft-gpu so the original anicraft-v0.3.0-ohos release is untouched).
+          declare -A PROJECT=(
+            [anicraft-gpu]=anicraft
+          )
+          declare -A ASSET=(
+            [anicraft-gpu]=anicraft-0.3.0-gpu-openharmony-arm64.hap
+          )
+          declare -A RELEASE_TAG=(
+            [anicraft-gpu]=anicraft-v0.3.0-ohos-gpu
           )
 
           if [ "$APP_FILTER" = "all" ] || [ -z "$APP_FILTER" ]; then
@@ -261,10 +285,11 @@ jobs:
             if [ -z "${BUNDLE[$app]:-}" ]; then
               echo "::error::unknown app '$app'"; exit 1
             fi
+            proj="${PROJECT[$app]:-$app}"
             ver="${VERSION[$app]}"
             bundle="${BUNDLE[$app]}"
-            hap_name="${app}-${ver}-openharmony-arm64.hap"
-            echo "==================== $app $ver ($bundle) ===================="
+            hap_name="${ASSET[$app]:-${app}-${ver}-openharmony-arm64.hap}"
+            echo "==================== $app $ver ($bundle, project $proj) ===================="
 
             if [ -z "${UPSTREAM_REPO[$app]:-}" ]; then
               rc="${UPSTREAM_COMMIT[$app]}"
@@ -279,31 +304,31 @@ jobs:
             fi
 
             if [ -f "scripts/ci_vendor.py" ] && [ -n "${UPSTREAM_REPO[$app]:-}" ]; then
-              echo "::group::[$app] CI-time vendoring (upstream ${UPSTREAM_TAG[$app]} tarball -> rust/$app/vendor)"
-              rm -rf "rust/$app/vendor"
-              python3 scripts/ci_vendor.py --app "$app" --out "rust/$app/vendor" --work "$RUNNER_TEMP/ac3a-upstream"
-              ls "rust/$app/vendor" | head -30
+              echo "::group::[$app] CI-time vendoring (upstream ${UPSTREAM_TAG[$app]} tarball -> rust/$proj/vendor)"
+              rm -rf "rust/$proj/vendor"
+              python3 scripts/ci_vendor.py --app "$proj" --out "rust/$proj/vendor" --work "$RUNNER_TEMP/ac3a-upstream"
+              ls "rust/$proj/vendor" | head -40
               echo "::endgroup::"
             fi
 
             if [ -n "${HOST_TEST[$app]:-}" ]; then
               echo "::group::[$app] Host cargo test (x86_64 runner, before cross-compile)"
-              (cd "rust/$app" && cargo test)
+              (cd "rust/$proj" && cargo test)
               echo "::endgroup::"
             fi
 
             echo "::group::[$app] Cross-compile Rust bridge (aarch64-unknown-linux-ohos)"
-            (cd "rust/$app" && cargo build --release --target aarch64-unknown-linux-ohos)
-            staticlib="rust/$app/target/aarch64-unknown-linux-ohos/release/lib${app}_ohos_bridge.a"
+            (cd "rust/$proj" && cargo build --release --target aarch64-unknown-linux-ohos)
+            staticlib="rust/$proj/target/aarch64-unknown-linux-ohos/release/lib${proj}_ohos_bridge.a"
             test -f "$staticlib"
-            mkdir -p "apps/$app/entry/src/main/cpp/prebuilt"
-            cp "$staticlib" "apps/$app/entry/src/main/cpp/prebuilt/lib${app}_bridge.a"
+            mkdir -p "apps/$proj/entry/src/main/cpp/prebuilt"
+            cp "$staticlib" "apps/$proj/entry/src/main/cpp/prebuilt/lib${proj}_bridge.a"
             echo "::endgroup::"
 
             echo "::group::[$app] Build .hap with hvigor (ArkTS + CMake/NAPI linking the Rust staticlib)"
-            echo "sdk.dir=$SDK_DIR" > "apps/$app/local.properties"
-            (cd "apps/$app" && bash "$CLT_DIR/bin/hvigorw" assembleHap --mode module -p product=default --no-daemon)
-            unsigned="apps/$app/entry/build/default/outputs/default/entry-default-unsigned.hap"
+            echo "sdk.dir=$SDK_DIR" > "apps/$proj/local.properties"
+            (cd "apps/$proj" && bash "$CLT_DIR/bin/hvigorw" assembleHap --mode module -p product=default --no-daemon)
+            unsigned="apps/$proj/entry/build/default/outputs/default/entry-default-unsigned.hap"
             test -f "$unsigned"
             echo "::endgroup::"
 
@@ -320,7 +345,7 @@ jobs:
             rm -rf "dist/$app/extract"
             mkdir -p "dist/$app/extract"
             unzip -q -o "$out" "libs/arm64-v8a/*" -d "dist/$app/extract"
-            so="dist/$app/extract/libs/arm64-v8a/lib${app}.so"
+            so="dist/$app/extract/libs/arm64-v8a/lib${proj}.so"
             test -f "$so"
             readelf -h "$so" | grep -E "Class:|Machine:"
             readelf -h "$so" | grep -q "Class:.*ELF64"
@@ -329,11 +354,20 @@ jobs:
             echo "Exported C ABI entry points in $(basename "$so"):"
             grep -m 20 -E " T ${SYM_PREFIX[$app]}" "dist/$app/nm.txt"
             grep -q " T ${SYM_PREFIX[$app]}version" "dist/$app/nm.txt"
+            if [ "$proj" = "anicraft" ]; then
+              grep -q " T ac_gpu_render" "dist/$app/nm.txt" || { echo "::error::ac_gpu_render missing"; exit 1; }
+              grep -q " T ac_audio_play" "dist/$app/nm.txt" || { echo "::error::ac_audio_play missing"; exit 1; }
+              grep -q " T an_ohaudio_start" "dist/$app/nm.txt" || { echo "::error::an_ohaudio_start missing"; exit 1; }
+              grep -q " U OH_AudioStreamBuilder_Create" "dist/$app/nm.txt" || { echo "::error::OHAudio NDK symbols not linked"; exit 1; }
+              readelf -d "$so" | grep -q "libohaudio.so" || { echo "::error::libohaudio.so not in DT_NEEDED"; exit 1; }
+              strings "$so" | grep -q "libvulkan.so" || { echo "::error::wgpu Vulkan loader path missing from .so"; exit 1; }
+              echo "GPU/audio link checks: libohaudio.so NEEDED, OH_AudioStreamBuilder symbols, ac_gpu_render/ac_audio_play, wgpu libvulkan.so string present"
+            fi
             (cd "dist/$app" && sha256sum "$hap_name" > SHA256SUMS.txt && cat SHA256SUMS.txt)
             echo "::endgroup::"
 
             if [ "$PUBLISH" = "true" ]; then
-              tag="${app}-v${ver}-ohos"
+              tag="${RELEASE_TAG[$app]:-$app-v${ver}-ohos}"
               notes=$(cat <<NOTES
           ${TITLE[$app]} — OpenHarmony / HarmonyOS native package (arm64-v8a .hap)
 

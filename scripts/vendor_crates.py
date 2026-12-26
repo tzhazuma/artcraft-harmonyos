@@ -288,7 +288,11 @@ class Vendorer:
             src = ws.src_dir(rel)
             dst = out / outdir
             if dst.exists():
-                raise SystemExit(f"vendor output dir collision: {outdir}")
+                # The same craft-* crate can be reached from two pinned craft-libs workspaces
+                # (e.g. craft-xml from the audio/media closure and from craft-svg): keep the
+                # first copy so the dependency graph has a single package per crate name.
+                print(f"reusing vendored {outdir:24} for {pkg} (already copied from another working tree)", flush=True)
+                continue
             shutil.copytree(src, dst, ignore=shutil.ignore_patterns("target", ".git"))
             dropped = self.collect(ws, rel, outdir, pkg)
             manifest_path = dst / "Cargo.toml"
