@@ -426,8 +426,9 @@ struct Index {
       const s = Math.min(this.cw / Math.max(1, st.w), this.chh / Math.max(1, st.h));
       const ox = (this.cw - st.w * s) * 0.5;
       const oy = (this.chh - st.h * s) * 0.5;
-      if (this.gpuMode && this.gpuReady && this.pixelMap !== null) {
-        this.ctx.drawImage(this.pixelMap, ox, oy, st.w * s, st.h * s);
+      const pm = this.pixelMap;
+      if (this.gpuMode && this.gpuReady && pm !== null) {
+        this.ctx.drawImage(pm, ox, oy, st.w * s, st.h * s);
         return;
       }
       for (let i = 0; i < this.items.length; i++) {
@@ -607,7 +608,8 @@ struct Index {
     try {
       const r = JSON.parse(core.audioPause() as string) as AudioStatusOut;
       this.audioOn = false;
-      this.audioLine = r.ok ? 'OHAudio paused' : ('OHAudio pause failed: ' + (r.ohaudio_error !== undefined ? r.ohaudio_error : 'code ' + r.action_code));
+      const pc = r.action_code !== undefined ? r.action_code : -1;
+      this.audioLine = r.ok ? 'OHAudio paused' : ('OHAudio pause failed: ' + (r.ohaudio_error !== undefined ? r.ohaudio_error : 'code ' + pc));
       this.audioStatusLine = `state=${r.state !== undefined ? r.state : '?'} · callbacks=${r.callbacks !== undefined ? r.callbacks : 0} · frames=${r.frames_played !== undefined ? r.frames_played : 0}`;
     } catch (e) {
       this.audioLine = 'audioPause NAPI call failed';
@@ -618,7 +620,8 @@ struct Index {
     try {
       const r = JSON.parse(core.audioResume() as string) as AudioStatusOut;
       this.audioOn = r.ok;
-      this.audioLine = r.ok ? 'OHAudio resumed (OH_AudioRenderer_Start)' : ('OHAudio resume failed: ' + (r.ohaudio_error !== undefined ? r.ohaudio_error : 'code ' + r.action_code));
+      const rc = r.action_code !== undefined ? r.action_code : -1;
+      this.audioLine = r.ok ? 'OHAudio resumed (OH_AudioRenderer_Start)' : ('OHAudio resume failed: ' + (r.ohaudio_error !== undefined ? r.ohaudio_error : 'code ' + rc));
       this.audioStatusLine = `state=${r.state !== undefined ? r.state : '?'} · callbacks=${r.callbacks !== undefined ? r.callbacks : 0} · frames=${r.frames_played !== undefined ? r.frames_played : 0}`;
     } catch (e) {
       this.audioLine = 'audioResume NAPI call failed';

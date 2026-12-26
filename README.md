@@ -347,3 +347,41 @@ Bundle name：`org.tzhazuma.artcraft.anicraft` / `org.tzhazuma.artcraft.texturec
   - `nm -D --defined-only` 导出符号：`ac_version ac_catalog ac_scene ac_easing ac_free_string`；`tc_version tc_catalog tc_render tc_free_string`；`mc_version mc_catalog mc_render mc_free_string`；
   - `readelf -d` NEEDED 仅 `libace_napi.z.so`、`libhilog_ndk.z.so`、`libc++_shared.so`、`libc.so`（这三个 app 不需要 `libtime_service_ndk.so`）。
 - **未做**：真机/模拟器安装与运行、ArkUI 页面渲染截图/视觉验证、aarch64 设备上的运行时端到端调用（bridge 逻辑由 host 单测覆盖；`.hap` 为静态与签名校验）。
+
+## AniCraft 升级发布（2026-12-26）：wgpu 30 GPU 舞台 + OHAudio 真实扬声器输出
+
+在保留上述历史发布（`anicraft-v0.3.0-ohos` 及其 asset 未改动）的前提下，复用并扩展 `rust/anicraft` bridge 与 `apps/anicraft` ArkUI 工程，新增独立 workflow app id **`anicraft-gpu`**（workflow 通过 `PROJECT` / `ASSET` / `RELEASE_TAG` 表让它复用 `apps/anicraft` 工程，输出独立 tag 与 asset 名），发布升级版 `.hap`：
+
+| 项目 | 值 |
+|---|---|
+| Release tag | `anicraft-v0.3.0-ohos-gpu` |
+| Asset | `anicraft-0.3.0-gpu-openharmony-arm64.hap`（31 482 475 bytes）+ `SHA256SUMS.txt` |
+| SHA256（本地 / `SHA256SUMS.txt` / GitHub API digest 一致） | `7467c22b1d5ee950c53aaa6efe467d836419d9827376adf282883c32e745226e` |
+| Release 链接 | <https://github.com/tzhazuma/artcraft-harmonyos/releases/tag/anicraft-v0.3.0-ohos-gpu> |
+| 上游 pin | `storytold/anicraft` `v0.3.0` commit `e2e8a68d6791d088553fb295d6820f2eb72015b7`（与 Android GPU 构建同一 commit） |
+| Bundle / version | `org.tzhazuma.artcraft.anicraft` / `versionName 0.3.0`、`versionCode 301`、`--min-api 12` |
+
+### 新增上游 crate 与 vendoring
+
+- 升级版额外交叉编译 **`anicraft-gpu`**（wgpu 30 compute tile-binned analytic coverage 舞台渲染器）与 **`anicraft-render`**（oracle 场景准备/着色器类型），以及新需要的 craft-libs 依赖：`craft-lottie@83cb1133`、`craft-svg@d20a8248`、`craft-html@f0f4758c`（仍带原有 `craft-palette@de97c35f`、`craft-mime`/`craft-image-codecs@f0f4758c`、`craft-audio@e2bf53f2`），共 vendored 24 个唯一 crate 目录（日志打印选择数 27，重复项复用首次拷贝）。
+- **wgpu 30 无需 cfg patch**：`rustc --print cfg --target aarch64-unknown-linux-ohos` 显示 `target_env="ohos"`、`target_os="linux"`、`target_family="unix"`；因此 wgpu/wgpu-core 的 `target_os = "linux"` 后端依赖 cfg 自动命中，且 wgpu-hal 30.0.2 已显式带有 `#[cfg(target_env = "ohos")] Entry::load_from("libvulkan.so")` 与 EGL `target_env = "ohos"` 分支。因此未写/不需要 `[patch.crates-io]` 或 `patch_wgpu_ohos.py`；`ci_vendor.py` 只需增加 `gpu`（及 `render` 依赖闭包）和两个 craft-libs rev 的 tarball。
+- `scripts/vendor_crates.py` 现在对跨 craft-libs rev 的同名 crate（`craft-xml`、`craft-image-codecs`）复用已复制的 vendored 目录（首次拷贝优先，日志记录 `reusing vendored ...`），避免两个同版本 path package 进入同一张依赖图导致 Cargo lockfile 冲突；`ci_vendor.py` 把 `gpu` 放在 crate 列表前面、并把 `--extra-workspace` 列表扩展到 5 个 rev。
+
+### 新增 Bridge C ABI 与运行路径
+
+- **GPU（Rust `rust/anicraft/src/gpu.rs`）**：`ac_gpu_render(input, &pixels, &len, &w, &h)` 构造/求值同一套 `anicraft_doc` Document → `DisplayList`，用 `anicraft_render::View::stage(&doc, 0.5)` 设定离屏尺寸与舞台背景，调用 `anicraft_gpu::GpuRenderer::new()`（首次会尝试 Vulkan/GLES 硬件 adapter，失败再试用 `GpuRenderer::software()`，两者均失败则缓存错误字符串）的 `render(&dl, &view, Output::Premul8)`，返回 `GpuFrame.premul8`（预乘 RGBA8）与 `stats`/`timings`/`entries`/`pieces`/`gpu_binned`/`adapter` 元数据 JSON；像素以泄漏 `Box<[u8]>` 传给 C++ 后由 `ac_free_bytes` 释放。**无窗口 surface/swapchain**，纯离屏 compute 渲染 + readback。任何 `GpuError`（如 `Unavailable`/`NeedsFull`）都返回 `ok:false` JSON 原因，不 panic；ArkUI 收到后回退到 CPU 向量 DisplayList 路径并显示错误文本。
+- **OHAudio（Rust `rust/anicraft/src/audio.rs` + C++ `apps/anicraft/entry/src/main/cpp/ohaudio_bridge.cpp`）**：
+  - Rust 用上游 `anicraft_audio::{Pcm::new, Voice, VoiceKind, Envelope, EnvPoint, MixOptions, mix}` 按文档关键帧起点生成节拍：合成 24 kHz 单声道 thump、48 kHz 单声道 chime 与 110 Hz pad，再经上游 `mix` 混成 48 kHz 双声道（thump 走 Hermite 重采样，pad 带包络）并量化成 S16LE 循环 PCM；`ac_audio_play` / `ac_audio_pause` / `ac_audio_resume` / `ac_audio_stop` / `ac_audio_status` 返回 JSON（采样率/声道/帧数/秒数/voice 数/peak/rms/OHAudio state/code/错误及回调计数）。
+  - C++ 侧用真实 NDK OHAudio 头文件：`OH_AudioStreamBuilder_Create(AUDIOSTREAM_TYPE_RENDERER)` → `SetSamplingRate(48000)` / `SetChannelCount(2)` / `SetSampleFormat(AUDIOSTREAM_SAMPLE_S16LE)` / `SetEncodingType(AUDIOSTREAM_ENCODING_TYPE_RAW)` / `SetLatencyMode(NORMAL)` / `SetRendererInfo(AUDIOSTREAM_USAGE_MUSIC)` / `SetRendererCallback(...OnWriteData)` → `GenerateRenderer` → `OH_AudioRenderer_Start`；`WriteData` 回调从循环 PCM 缓冲按 `length` 填满 int16 立体声（耗尽时循环回绕并统计 underflow），提供 `an_ohaudio_start/set_pcm/pause/resume/stop/state_code/frames_played/callbacks/underflows/error_copy` 给 Rust `extern "C"` 调用。CMake `target_link_libraries(anicraft PUBLIC ... ohaudio ...)` 链接 sysroot 中的 `libohaudio.so`。
+  - NAPI (`napi_init.cpp`) 新增 `gpuRender(input) -> { meta, pixels: ArrayBuffer, width, height }` 与 `audioPlay/audioPause/audioResume/audioStop/audioStatus`；ArkTS `Index.ets` 新增 “GPU wgpu / CPU 对照” 切换与状态行（`image.createPixelMapSync(pixels, {RGBA_8888, PREMUL})` + `ctx.drawImage(PixelMap, ...)`）、音频“播放声音 (OHAudio) / 暂停 / 继续 / 停止 / 刷新音频状态”按钮与实时状态/已播放帧数/callbacks/underflows 显示；播放时 `tick()` 每帧刷新音频计数。
+- **GPU/音频运行时能力来自真实上游库**：`.so` 中保留 wgpu 30 的 WGSL compute 着色器（strings 可见 `// AniCraft GPU stage: fine rasterization`、`@compute @workgroup_size(16, 16)`、`ANICRAFT_GPU_BINNING`、`anicraft-fine`）以及 `libvulkan.so` / `libEGL.so` 动态加载字符串；`readelf -d` 的 `DT_NEEDED` 含 `libohaudio.so`；`nm -D` 含 `OH_AudioStreamBuilder_Create` 等未定义引用与 `an_ohaudio_*` / `ac_gpu_render` / `ac_audio_*` 导出符号。
+
+### 验证记录与诚实限制
+
+- **CI**：run `51907217414`（job `160483988888`，`app_filter=anicraft-gpu`、`publish=true`），日志确认：`[anicraft-gpu] upstream v0.3.0 -> commit e2e8a68...`（与 `PINNED_COMMIT` 一致）；vendoring 成功（27 条选择 / 24 个唯一目录，含 `craft-lottie`、`craft-svg`、`craft-html`，同名复用 `craft-xml`/`craft-image-codecs`）；**host x86_64 `cargo test`：9 passed; 0 failed**（原有 6 项 + 新增音频 3 项：`upstream_mix_produces_real_non_silent_stereo_pcm`、`editable_scene_audio_is_deterministic_and_bounded`、`audio_status_reports_platform_and_counters`；主机上不初始化 wgpu adapter）；`aarch64-unknown-linux-ohos` 交叉编译 `Finished release profile`；`hvigorw assembleHap` 成功；`ohos_sign.py` `verify-app success`；ELF/符号检查通过：`ac_version` 等 `ac_*` 导出、`ac_gpu_render`/`ac_audio_play`/`an_ohaudio_start` 存在、`U OH_AudioStreamBuilder_Create`、`DT_NEEDED libohaudio.so`、`libvulkan.so` 字符串存在；随后创建新 Release `anicraft-v0.3.0-ohos-gpu`（并确认旧 `anicraft-v0.3.0-ohos` release 及其 asset digest `67aadd38...` 未变）。
+- **本地回下载复核**（干净目录 `/home/azuma/harmonyos/work/upg-ani-oh/verify/`，先 `rm -rf` 再无续传下载）：本地 `sha256` = `7467c22b...` == `SHA256SUMS.txt` == GitHub API asset `digest`；`hap-sign-tool.jar verify-app`（Java 21）返回 `verify-app success`；`unzip` 提取 `libanicraft.so` 为 `ELF64 LSB shared object, ARM aarch64`，`DT_NEEDED` 含 `libohaudio.so`、`libace_napi.z.so`、`libhilog_ndk.z.so`、`libc++_shared.so`、`libc.so`；`llvm-nm -D` 可见 `ac_version`/`ac_gpu_render`/`ac_free_bytes`/`ac_audio_play/pause/resume/stop/status`/`an_ohaudio_start/set_pcm/stop` 与 `U OH_AudioRenderer_Start/Pause/Stop/Release`、`U OH_AudioStreamBuilder_Create`；`strings` 可见 `libvulkan.so`、`libEGL.so`（及 `.1` fallback）和 `anicraft-gpu` WGSL compute 着色器标记。
+- **诚实限制**：
+  - **GPU 运行时未在真机验证**：`GpuRenderer::new()`/`software()` 的 adapter 创建、Vulkan/GLES 驱动加载与 `render()` 在 HarmonyOS 真机/模拟器上尚未实际运行；CI 只验证交叉编译、链接（`libvulkan.so`/`libEGL.so` 由 wgpu-hal dlopen）与符号/字符串，适配失败时 UI 会显示 `request_adapter`/GPU 错误文本并回退 CPU 向量路径。
+  - **OHAudio 运行时未在真机验证**：已链接真实 `libohaudio.so` 并实现 `OH_AudioStreamBuilder`/`OH_AudioRenderer`/`OnWriteData` 完整调用链，但未经真机扬声器播放验证；`cargo test` 只覆盖上游 `anicraft-audio` 混音/重采样输出为非静音 48 kHz 立体声 PCM 及状态 JSON，不覆盖实际 OHAudio 回调。
+  - 未在设备上做 ArkUI 页面/`PixelMap`/`drawImage` 视觉验证；`libanicraft.so` 被 native 构建 strip 但仍导出所需动态符号。
+  - 未编译/使用上游 egui 桌面 UI、`anicraft-engine`、导入导出器等；GPU 路径使用上游 `GpuRenderer` 的自带 headless device（不复用窗口 swapchain），音频源是通过上游 `anicraft-audio::mix` 混合的节拍/铺底音色，不是文档内嵌音频轨解码（`anicraft-audio::decode` 未涉及）。

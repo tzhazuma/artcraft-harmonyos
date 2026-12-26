@@ -371,10 +371,10 @@ jobs:
               notes=$(cat <<NOTES
           ${TITLE[$app]} — OpenHarmony / HarmonyOS native package (arm64-v8a .hap)
 
-          - Upstream: storytold/${app} ${UPSTREAM_TAG[$app]} (commit ${UPSTREAM_COMMIT[$app]})
+          - Upstream: ${UPSTREAM_REPO[$app]:-storytold/$app} ${UPSTREAM_TAG[$app]} (commit ${UPSTREAM_COMMIT[$app]})
           - Cross-compiled Rust core crates (aarch64-unknown-linux-ohos): ${CRATES[$app]}
-          - Frontend: ArkUI (ArkTS) page driving the real upstream Rust core through C ABI -> NAPI (\`lib${app}.so\`); the upstream egui desktop UI is NOT included.
-          - ${EXTRA[$app]:-ArkUI page drives the real upstream Rust core through C ABI -> NAPI (\`lib${app}.so\`).}
+          - Frontend: ArkUI (ArkTS) page driving the real upstream Rust core through C ABI -> NAPI (\`lib${proj}.so\`); the upstream egui desktop UI is NOT included.
+          - ${EXTRA[$app]:-ArkUI page drives the real upstream Rust core through C ABI -> NAPI (\`lib${proj}.so\`).}
           - Built on GitHub Actions: OpenHarmony 5.0.0 (API 12) NDK + hvigor; signed offline with public OpenHarmony debug materials (\`verify-app\` passed in CI).
           - Not installed or run on a physical HarmonyOS/OpenHarmony device yet.
 

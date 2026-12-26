@@ -307,7 +307,7 @@ class Vendorer:
                         target = out / (lic_prefix + f.name)
                         if not target.exists():
                             shutil.copy2(f, target)
-        names = sorted(v[2] for v in self.selected.values())
+        names = sorted({v[2] for v in self.selected.values()})
         print(f"vendored {len(names)} crate(s) into {out}: {', '.join(names)}")
 
 
